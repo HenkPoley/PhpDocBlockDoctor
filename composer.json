@@ -4,6 +4,7 @@
 	"type": "library",
 	"require": {
 		"php": "^7.4|^8.0",
+		"ext-json": "*",
 		"nikic/php-parser": "^5.7",
 		"scheb/tombstone-logger": "^1.10"
 	},

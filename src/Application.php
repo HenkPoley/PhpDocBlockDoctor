@@ -197,14 +197,15 @@ class Application
 
         if ($readDirs === null) {
             $readDirs = [];
-            if ($this->fileSystem->isDir($rootDir . DIRECTORY_SEPARATOR . 'src')) {
-                $readDirs[] = $rootDir . DIRECTORY_SEPARATOR . 'src';
+            foreach (array_merge(['src', 'tests', 'vendor'], $this->getAutoloadDirs($rootDir, true)) as $dir) {
+                $path = $rootDir . DIRECTORY_SEPARATOR . $dir;
+                if (!in_array($path, $readDirs, true) && $this->fileSystem->isDir($path)) {
+                    $readDirs[] = $path;
+                }
             }
-            if ($this->fileSystem->isDir($rootDir . DIRECTORY_SEPARATOR . 'tests')) {
-                $readDirs[] = $rootDir . DIRECTORY_SEPARATOR . 'tests';
-            }
-            if ($this->fileSystem->isDir($rootDir . DIRECTORY_SEPARATOR . 'vendor')) {
-                $readDirs[] = $rootDir . DIRECTORY_SEPARATOR . 'vendor';
+            if ($readDirs === [$rootDir . DIRECTORY_SEPARATOR . 'vendor']) {
+                // The code of the project itself is not in any of the usual places
+                $readDirs = [];
             }
             if ($readDirs === []) {
                 $readDirs[] = $rootDir;
@@ -221,14 +222,18 @@ class Application
 
         if ($writeDirs === null) {
             $writeDirs = [];
-            if ($this->fileSystem->isDir($rootDir . DIRECTORY_SEPARATOR . 'src')) {
-                $writeDirs[] = $rootDir . DIRECTORY_SEPARATOR . 'src';
+            foreach (array_merge(['src'], $this->getAutoloadDirs($rootDir, false)) as $dir) {
+                $path = $rootDir . DIRECTORY_SEPARATOR . $dir;
+                if (!in_array($path, $writeDirs, true) && $this->fileSystem->isDir($path)) {
+                    $writeDirs[] = $path;
+                }
             }
             if ($writeDirs === []) {
                 $writeDirs = $readDirs;
             }
         } else {
-            $writeDirs = array_map(function (string $d) use ($rootDir): string {
+            $opt->writeVendor = true;
+            $writeDirs = array_map(static function (string $d) use ($rootDir): string {
                 if (strncmp($d, DIRECTORY_SEPARATOR, strlen(DIRECTORY_SEPARATOR)) !== 0 && !preg_match('/^[A-Za-z]:\\\\/', $d)) {
                     return $rootDir . DIRECTORY_SEPARATOR . $d;
                 }
@@ -245,6 +250,42 @@ class Application
             echo '[Verbose] Reading from: ' . implode(', ', $readDirs) . "\n";
             echo '[Verbose] Writing to:  ' . implode(', ', $writeDirs) . "\n";
         }
+    }
+
+    /**
+     * Directories with code of the project itself, according to its composer.json.
+     *
+     * @return list<string>
+     */
+    private function getAutoloadDirs(string $rootDir, bool $includeDev): array
+    {
+        $path = $rootDir . DIRECTORY_SEPARATOR . 'composer.json';
+        $json = $this->fileSystem->isFile($path) ? $this->fileSystem->getContents($path) : false;
+        /** @var mixed $composer */
+        $composer = $json === false ? null : json_decode($json, true);
+        if (!is_array($composer)) {
+            return [];
+        }
+
+        $dirs = [];
+        foreach ($includeDev ? ['autoload', 'autoload-dev'] : ['autoload'] as $section) {
+            foreach (['psr-4', 'psr-0'] as $type) {
+                /** @var mixed $paths */
+                $paths = $composer[$section][$type] ?? [];
+                /** @var mixed $pathsForPrefix */
+                foreach (is_array($paths) ? $paths : [] as $pathsForPrefix) {
+                    /** @var mixed $dir */
+                    foreach (is_array($pathsForPrefix) ? $pathsForPrefix : [$pathsForPrefix] as $dir) {
+                        $dir = is_string($dir) ? trim($dir, './') : '';
+                        if ($dir !== '') {
+                            $dirs[] = $dir;
+                        }
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($dirs));
     }
 
     /**
@@ -623,9 +664,14 @@ class Application
 
         $lineShiftMap = [];
 
-        $phpFilesForWriting = array_filter($phpFilePaths, function (string $path) use ($writeDirs): bool {
+        $vendorDir = $opt->writeVendor ? false : $this->fileSystem->realPath($opt->rootDir . DIRECTORY_SEPARATOR . 'vendor');
+
+        $phpFilesForWriting = array_filter($phpFilePaths, function (string $path) use ($writeDirs, $vendorDir): bool {
             $realPath = $this->fileSystem->realPath($path);
             if ($realPath === false) {
+                return false;
+            }
+            if ($vendorDir !== false && strncmp($realPath, $vendorDir . DIRECTORY_SEPARATOR, strlen($vendorDir) + 1) === 0) {
                 return false;
             }
             foreach (($writeDirs ?? []) as $dir) {

@@ -28,4 +28,7 @@ class ApplicationOptions
 
     /** @var string[]|null */
     public ?array $writeDirs = null;
+
+    /** Whether vendor/ may be modified, only when the user asked for specific directories. */
+    public bool $writeVendor = false;
 }

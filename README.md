@@ -44,8 +44,8 @@ Options:
   -h, --help         Display the help message and exit
   -v, --verbose      Show each file being processed
   -q, --quiet        Suppress all non-error output
-  --read-dirs=DIRS   Comma-separated list of directories to read when gathering info (default: src,tests)
-  --write-dirs=DIRS  Comma-separated list of directories that may be modified (default: src)
+  --read-dirs=DIRS   Comma-separated list of directories to read when gathering info (default: src, tests, vendor, and the autoload directories in composer.json, otherwise <path>)
+  --write-dirs=DIRS  Comma-separated list of directories that may be modified (default: src, and the autoload directories in composer.json, otherwise the read directories except vendor)
   --trace-throw-origins  Replace @throws descriptions with origin locations and call chain
   --trace-throw-call-sites  Replace @throws descriptions with call site line numbers
   --ignore-annotated-throws Ignore existing @throws annotations when analyzing
