@@ -303,7 +303,9 @@ final class TypeInference
         if ($expr instanceof Expr\ConstFetch) {
             $name = $expr->name->toLowerString();
 
-            return in_array($name, ['null', 'true', 'false'], true) ? [$name] : null;
+            if (in_array($name, ['null', 'true', 'false'], true)) {
+                return [$name];
+            }
         }
         if ($expr instanceof Expr\Closure || $expr instanceof Expr\ArrowFunction || ($expr instanceof Expr\CallLike && AstUtils::getArguments($expr) === null)) {
             return ['new:Closure'];
@@ -356,7 +358,7 @@ final class TypeInference
                 return ['truthy-string'];
             }
         }
-        if ($expr instanceof Expr\ClassConstFetch) {
+        if ($expr instanceof Expr\ConstFetch || $expr instanceof Expr\ClassConstFetch || $expr instanceof Expr\BinaryOp\BitwiseOr) {
             $integer = $this->getInteger($scope, $expr);
 
             return $integer === null ? null : ['int:' . $integer];
@@ -385,7 +387,8 @@ final class TypeInference
     }
 
     /**
-     * Value of a class constant, when it is certain.
+     * Value of a constant or a combination of these, when it is certain. Of the constants of PHP that are only
+     * the options for the JSON functions, as others may depend on the version and the platform.
      */
     private function getInteger(Scope $scope, Expr $expr, int $depth = 0): ?int
     {
@@ -394,6 +397,19 @@ final class TypeInference
         }
         if ($expr instanceof Node\Scalar\Int_) {
             return $expr->value;
+        }
+        if ($expr instanceof Expr\ConstFetch) {
+            $name = $expr->name->getLast();
+            /** @var mixed $value */
+            $value = strncmp($name, 'JSON_', 5) === 0 ? get_defined_constants()[$name] ?? null : null;
+
+            return is_int($value) ? $value : null;
+        }
+        if ($expr instanceof Expr\BinaryOp\BitwiseOr) {
+            $left  = $this->getInteger($scope, $expr->left, $depth + 1);
+            $right = $this->getInteger($scope, $expr->right, $depth + 1);
+
+            return $left === null || $right === null ? null : $left | $right;
         }
         if ($expr instanceof Expr\ClassConstFetch && $expr->class instanceof Node\Name && $expr->class->toLowerString() !== 'static' && $expr->name instanceof Node\Identifier) {
             $class = $this->callResolver->getClassOfName($expr->class, $scope);

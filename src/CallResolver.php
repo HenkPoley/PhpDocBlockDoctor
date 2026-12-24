@@ -287,9 +287,52 @@ final class CallResolver
     }
 
     /**
-     * Whether it is a class of PHP itself. Any definition of it in the code is a polyfill, that does not get used.
+     * The name of the function when it is one of PHP itself, or at least not of the analyzed code.
      */
-    private static function isNativeClass(string $class): bool
+    public function getNativeFunction(Expr\FuncCall $call, Scope $scope): ?string
+    {
+        return $call->name instanceof Node\Name && $this->resolveFunctionName($call, $scope->funcKey) === null ? $call->name->toLowerString() : null;
+    }
+
+    /**
+     * The classes of PHP itself of which a method gets called. That may be on a descendant, that did not override it.
+     *
+     * @param Expr\New_|Expr\StaticCall|Expr\MethodCall|Expr\NullsafeMethodCall $call
+     * @param array<string, list<string>>|null $facts
+     * @return list<string>
+     *
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     */
+    public function getNativeClasses(Expr $call, string $method, Scope $scope, ?array $facts): array
+    {
+        $native = [];
+        foreach ($this->within($scope, $facts, fn(): array => $this->inferReceivers($call, $scope->funcKey, $scope->func, 0)) as $class) {
+            if ($this->findMethod($class, $method) !== null) {
+                continue;
+            }
+            foreach ($this->getLineage($class) as $ancestor) {
+                $node = GlobalCache::getClassNode($ancestor);
+                if ($node instanceof Node\Stmt\Enum_ && $node->scalarType !== null) {
+                    $native[] = 'BackedEnum';
+                } elseif (self::isNativeClass($ancestor) && method_exists($ancestor, $method)) {
+                    $native[] = $ancestor;
+
+                    break;
+                }
+            }
+        }
+
+        return array_values(array_unique($native));
+    }
+
+    /**
+     * Whether it is a class of PHP itself. Any definition of it in the code is a polyfill, that does not get used.
+     *
+     * @psalm-assert-if-true class-string $class
+     * @phpstan-assert-if-true class-string $class
+     */
+    public static function isNativeClass(string $class): bool
     {
         return (class_exists($class, false) || interface_exists($class, false)) && (new \ReflectionClass($class))->isInternal();
     }

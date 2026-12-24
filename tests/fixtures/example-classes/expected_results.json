@@ -2,10 +2,12 @@
   "fullyQualifiedMethodKeys": {
     "HenkPoley\\DocBlockDoctor\\TestFixtures\\ExampleClasses\\Example::one": [
       "Exception",
-      "LogicException"
+      "LogicException",
+      "Random\\RandomException"
     ],
     "HenkPoley\\DocBlockDoctor\\TestFixtures\\ExampleClasses\\Example::two": [
-      "LogicException"
+      "LogicException",
+      "Random\\RandomException"
     ],
     "HenkPoley\\DocBlockDoctor\\TestFixtures\\ExampleClasses\\Example::three": [
       "Exception"

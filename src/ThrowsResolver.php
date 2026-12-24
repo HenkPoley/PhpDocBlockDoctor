@@ -51,8 +51,13 @@ final class ThrowsResolver
 
     private EventListeners $eventListeners;
 
+    private PhpThrows $phpThrows;
+
     /** @var string|false Directory of which the functions are not followed any further */
     private $shallowDir;
+
+    /** @var string|false */
+    private $vendorDir;
 
     /** Do not assume that data of an unknown type can be of any class */
     private bool $ignoreUnknownData;
@@ -95,20 +100,23 @@ final class ThrowsResolver
 
     /**
      * @param string|false $shallowDir
+     * @param string|false $vendorDir Directory with code that is supposed to pass valid arguments to PHP
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
      */
-    public function __construct(AstUtils $astUtils, NodeFinder $nodeFinder, $shallowDir, bool $ignoreUnknownData = false)
+    public function __construct(AstUtils $astUtils, NodeFinder $nodeFinder, $shallowDir, bool $ignoreUnknownData = false, $vendorDir = false)
     {
         $this->astUtils     = $astUtils;
         $this->nodeFinder   = $nodeFinder;
         $this->shallowDir   = $shallowDir;
+        $this->vendorDir    = $vendorDir;
         $this->ignoreUnknownData = $ignoreUnknownData;
         $this->callResolver = new CallResolver($astUtils, $nodeFinder);
         $typeFacts          = new TypeFacts($astUtils);
         $this->eventListeners = new EventListeners($astUtils, $typeFacts);
         $this->analyzer     = new ReachabilityAnalyzer($this->callResolver, $typeFacts, $astUtils, $nodeFinder);
+        $this->phpThrows    = new PhpThrows($this->callResolver, $this->analyzer);
     }
 
     /**
@@ -277,13 +285,17 @@ final class ThrowsResolver
             } elseif ($node instanceof Expr\FuncCall) {
                 $exceptions = $this->callResolver->getHelperThrows($node, $scope, $facts);
             }
+            $isResolved = $exceptions !== [];
+            if (!$isResolved && !$isShallow && $node instanceof Expr\CallLike) {
+                $exceptions = $this->phpThrows->getThrown($node, $scope, $facts, $this->ignoreUnknownData && self::isInDir($scope->funcKey, $this->vendorDir));
+            }
             foreach ($exceptions as $exception) {
                 if (!$this->astUtils->isExceptionCaught($node, $exception, $func, $namespace, $useMap)) {
                     $thrown[] = $exception;
                     GlobalCache::addThrowOrigin($scope->funcKey, $exception, $scope->funcKey . ' <- ' . $file . ':' . $node->getStartLine());
                 }
             }
-            if ($exceptions !== [] || $isShallow || $node instanceof Expr\Throw_) {
+            if ($isResolved || $isShallow || $node instanceof Expr\Throw_) {
                 continue;
             }
 
@@ -388,8 +400,15 @@ final class ThrowsResolver
 
     private function isShallow(string $funcKey): bool
     {
-        return $this->shallowDir !== false
-            && strncmp(GlobalCache::getFilePathForKey($funcKey) ?? '', $this->shallowDir . DIRECTORY_SEPARATOR, strlen($this->shallowDir) + 1) === 0;
+        return self::isInDir($funcKey, $this->shallowDir);
+    }
+
+    /**
+     * @param string|false $dir
+     */
+    private static function isInDir(string $funcKey, $dir): bool
+    {
+        return $dir !== false && strncmp(GlobalCache::getFilePathForKey($funcKey) ?? '', $dir . DIRECTORY_SEPARATOR, strlen($dir) + 1) === 0;
     }
 
     private static function isInTry(Node $node, Node $boundary): bool

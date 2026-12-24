@@ -206,6 +206,18 @@ final class ReachabilityAnalyzer
     }
 
     /**
+     * @param array<string, list<string>>|null $facts
+     * @return list<string>|null See TypeFacts
+     *
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     */
+    public function getType(Scope $scope, Expr $expr, ?array $facts): ?array
+    {
+        return $this->typeInference->getArgumentType($scope, $expr, $facts)[0];
+    }
+
+    /**
      * Whether it can matter for the outcome what is known about a parameter.
      *
      * @throws \InvalidArgumentException

@@ -15,6 +15,9 @@ use PhpParser\NodeFinder;
  */
 final class BodyPruner
 {
+    /** The name of a constant, that replaces any expression that does not matter */
+    public const UNKNOWN = 'UNKNOWN_VALUE';
+
     private NodeFinder $nodeFinder;
 
     /** @var array<string, Expr> */
@@ -31,11 +34,13 @@ final class BodyPruner
         $this->nodeFinder = $nodeFinder;
         // Shared by everything that gets replaced. All that matters about these is the type.
         $this->expressions = [
-            'unknown' => new Expr\ConstFetch(new Node\Name('UNKNOWN_VALUE')),
+            'unknown' => new Expr\ConstFetch(new Node\Name(self::UNKNOWN)),
             // Not `[]`, as it is of importance whether an array is empty
-            'array'   => new Expr\Cast\Array_(new Expr\ConstFetch(new Node\Name('UNKNOWN_VALUE'))),
+            'array'   => new Expr\Cast\Array_(new Expr\ConstFetch(new Node\Name(self::UNKNOWN))),
             'string'  => new Node\Scalar\String_(''),
             'text'    => new Node\Scalar\String_('text'),
+            // Not a literal
+            'composed' => new Expr\Cast\String_(new Expr\ConstFetch(new Node\Name(self::UNKNOWN))),
             'closure' => new Expr\Closure(),
         ];
         foreach ($this->expressions as $expression) {
@@ -161,6 +166,7 @@ final class BodyPruner
             || $expr instanceof Expr\BinaryOp\LogicalAnd
             || $expr instanceof Expr\BinaryOp\LogicalOr
             || $expr instanceof Expr\BinaryOp\Coalesce
+            || $expr instanceof Expr\BinaryOp\BitwiseOr
             || $expr instanceof Expr\BooleanNot
             || $expr instanceof Expr\Isset_
             || $expr instanceof Expr\Empty_
@@ -179,7 +185,7 @@ final class BodyPruner
             return $this->expressions['array'];
         }
         if ($expr instanceof Node\Scalar\InterpolatedString || $expr instanceof Expr\BinaryOp\Concat || $expr instanceof Expr\Cast\String_) {
-            return $this->expressions['string'];
+            return $this->expressions['composed'];
         }
         if ($expr instanceof Expr\Closure || $expr instanceof Expr\ArrowFunction) {
             return $this->expressions['closure'];

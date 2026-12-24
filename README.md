@@ -52,7 +52,7 @@ Options:
   --vendor-throws=all  Include everything thrown deep inside of vendor/ (default)
   --vendor-throws=documented  Only include what the called vendor function itself documents or throws, for less detail and memory use
   --unknown-data=ignore  Leave out what data of an unknown type might throw, `--verbose` lists where that is (default)
-  --unknown-data=all  Assume that data of an unknown type may be of any class that is Arrayable, Jsonable, Stringable, and such
+  --unknown-data=all  Assume that data of an unknown type may be of any class that is Arrayable, Jsonable, Stringable, and such, and that `vendor/` may pass invalid arguments to PHP
   --simplify-use-statements Enable `use Foo\Bar\{Baz}` simplification (default)
   --no-simplify-use-statements Disable `use` statement simplification
 ```
@@ -75,6 +75,14 @@ Thrown exceptions and `@throws` annotations bubble up along the call chain. It t
 It cannot track runtime dynamically attached class functions. To compensate it normally believes any `@throws` that are already annotated. Sadly the `@method` annotation for "Laravel Facade"-like cannot specify thrown exceptions, it is not in the spec, so good luck. With the `--ignore-annotated-throws` option you can disable this behaviour and clean out stale annotations.
 
 Exceptions are never combined into their parent class. If a function may throw both `\Exception` and something that extends it, both are listed. And after `catch (\Throwable $e) { report($e); throw $e; }` you still get the specific exceptions from within the `try`.
+
+## PHP itself
+
+The exceptions of PHP's own functions and classes are included, such as a `\JsonException`, `\PDOException`, or `\Random\RandomException`. Only when these may occur the way you call it: `json_decode()` needs the `JSON_THROW_ON_ERROR` flag for that, while `intdiv($x, 2)` and `new \DateTimeZone('UTC')` are always fine. It depends on the version of PHP that you run this with. For instance `new \DateTime($x)` throws a `\DateMalformedStringException` since PHP 8.3, and just an `\Exception` before that.
+
+Libraries in `vendor/` are trusted to pass valid arguments to PHP. So you do not get a `\ValueError`, `\DivisionByZeroError` and such from within these, except for the `\ValueError` of an enum that does not have the value. Use `--unknown-data=all` to include these. In your own code they are always included, unless the argument is known to be fine.
+
+The list is derived from [phpstorm-stubs](https://github.com/JetBrains/phpstorm-stubs) (Apache License 2.0), with corrections. That is not complete, especially for `\ValueError`. See `tools/generate-php-throws.php` on how to update it. Operators are not covered, such as the `\DivisionByZeroError` of `1 / $x`.
 
 ## Laravel
 
@@ -119,5 +127,5 @@ Had a crashing "single"-sign-on system that uses customisations of [SimpleSAMLph
 
 * Handle more of the runtime injection that Laravel does, such as service provider bindings (`$this->app->bind(Contract::class, Implementation::class)`) and macros.
 * Reduce the unknown data (see `--verbose`), so more code can be proven to never execute. To start with `data_get()` when the keys are known, and the types within collections.
-* Somehow handle PHP's built-in functionality? Possibly stash `jetbrains/phpstorm-stubs` somewhere outside of vendor? (Should `composer` have a stubs section?) Make a derived version that only keeps the @throws tags? Even though to warn not to trust it, since they don't test exceptions are actually thrown, SOML.
+* Extend what is known about PHP itself: operators (`1 / $x`, `$x % 0`), a `match` without a matching arm, and the `\ValueError`s that phpstorm-stubs does not mention.
 * Find some new repos to test on. So far: SimpleSAMLphp (a while ago), [Koel](https://github.com/koel/koel), a fresh Laravel application, and the tests of PHP itself.

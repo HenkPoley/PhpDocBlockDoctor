@@ -455,7 +455,7 @@ class Application
             }
         }
 
-        $resolver = new ThrowsResolver($astUtils, $nodeFinder, $this->getShallowDir($opt), !$opt->includeUnknownData);
+        $resolver = new ThrowsResolver($astUtils, $nodeFinder, $this->getShallowDir($opt), !$opt->includeUnknownData, $vendorDir);
         foreach ($resolver->resolve($funcKeys, $opt->traceOrigins || $opt->traceCallSites) as $funcKey => $resolved) {
             GlobalCache::setResolvedThrowsForKey($funcKey, $resolved['throws']);
             GlobalCache::setThrowOriginsForKey($funcKey, $resolved['origins'] + GlobalCache::getThrowOriginsForKey($funcKey));
@@ -895,7 +895,8 @@ Options:
   --unknown-data=ignore     Leave out what data of an unknown type might throw, --verbose
                             lists where that is (default)
   --unknown-data=all        Assume that data of an unknown type may be of any class that
-                            is Arrayable, Jsonable, Stringable, and such
+                            is Arrayable, Jsonable, Stringable, and such, and that
+                            vendor/ may pass invalid arguments to PHP
   --simplify-use-statements Enable `use Foo\Bar\{Baz}` simplification (default)
   --no-simplify-use-statements Disable `use` statement simplification
 
