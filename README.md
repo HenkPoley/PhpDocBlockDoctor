@@ -41,6 +41,9 @@ Or add to your `composer.json`:
 php ./vendor/bin/doc-block-doctor [options] <path>
 
 Options:
+  -h, --help         Display the help message and exit
+  -v, --verbose      Show each file being processed
+  -q, --quiet        Suppress all non-error output
   --read-dirs=DIRS   Comma-separated list of directories to read when gathering info (default: src,tests)
   --write-dirs=DIRS  Comma-separated list of directories that may be modified (default: src)
   --trace-throw-origins  Replace @throws descriptions with origin locations and call chain
@@ -49,6 +52,8 @@ Options:
   --simplify-use-statements Enable `use Foo\Bar\{Baz}` simplification (default)
   --no-simplify-use-statements Disable `use` statement simplification
 ```
+
+Exits with status 2 when given an unknown option, or a path that does not exist.
 
 ## Result
 

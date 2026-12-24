@@ -50,7 +50,18 @@ class Application
 
         GlobalCache::clear();
 
-        $opt = $this->parseOptions($argv);
+        try {
+            $opt = $this->parseOptions($argv);
+        } catch (\InvalidArgumentException $e) {
+            fwrite(STDERR, "Error: {$e->getMessage()}\n");
+
+            return 2;
+        }
+        if (!$this->fileSystem->isDir($opt->rootDir) && !$this->fileSystem->isFile($opt->rootDir)) {
+            fwrite(STDERR, "Error: Path '{$opt->rootDir}' does not exist.\n");
+
+            return 2;
+        }
         $this->resolveDirectories($opt);
 
         $nodeFinder = new NodeFinder();
@@ -89,6 +100,7 @@ class Application
     /**
      * @param string[] $argv
      *
+     * @throws \InvalidArgumentException
      * @throws \RuntimeException
      */
     private function parseOptions(array $argv): ApplicationOptions
@@ -153,6 +165,10 @@ class Application
                 $opt->writeDirs = array_filter(array_map('trim', explode(',', $dirs)));
 
                 continue;
+            }
+
+            if (strncmp($arg, '-', 1) === 0) {
+                throw new \InvalidArgumentException("Unknown option '{$arg}'. Use --help to list the available options.");
             }
 
             if ($opt->rootDir === '') {

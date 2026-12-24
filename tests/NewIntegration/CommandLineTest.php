@@ -31,4 +31,20 @@ class CommandLineTest extends TestCase
         $this->assertSame(0, $exitCode);
         $this->assertStringStartsWith('Usage:', $stdout);
     }
+
+    public function testUnknownOptionIsRejected(): void
+    {
+        [$exitCode, , $stderr] = $this->runBinary(['--ignore-anotated-throws', '.']);
+
+        $this->assertSame(2, $exitCode);
+        $this->assertStringContainsString("Unknown option '--ignore-anotated-throws'", $stderr);
+    }
+
+    public function testMissingPathIsRejected(): void
+    {
+        [$exitCode, , $stderr] = $this->runBinary(['/no/such/path']);
+
+        $this->assertSame(2, $exitCode);
+        $this->assertStringContainsString("Path '/no/such/path' does not exist", $stderr);
+    }
 }
