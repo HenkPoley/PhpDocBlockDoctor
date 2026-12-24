@@ -17,7 +17,7 @@ class PhpParserAstParser implements AstParser
 
     public function __construct()
     {
-        $this->parser = (new ParserFactory())->createForVersion(PhpVersion::fromComponents(8, 1));
+        $this->parser = (new ParserFactory())->createForVersion(PhpVersion::getNewestSupported());
     }
 
     /**
