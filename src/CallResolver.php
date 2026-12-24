@@ -253,8 +253,8 @@ final class CallResolver
         if ($targets === [] && !$call instanceof Expr\NullsafeMethodCall) {
             $file = GlobalCache::getFilePathForKey($funcKey) ?? '';
             $key  = $this->astUtils->getCalleeKey($call, GlobalCache::getFileNamespace($file), GlobalCache::getFileUseMap($file), $func);
-            if ($key !== null && GlobalCache::getAstNode($key) !== null) {
-                $class     = strstr($key, '::', true);
+            $class = $key === null ? false : strstr($key, '::', true);
+            if ($key !== null && GlobalCache::getAstNode($key) !== null && ($class === false || !self::isNativeClass($class))) {
                 $targets[] = ['key' => $key, 'class' => $class === false ? null : $class];
             }
         }
@@ -286,6 +286,14 @@ final class CallResolver
             : $this->inferClasses($call->var, $funcKey, $func, $depth + 1);
     }
 
+    /**
+     * Whether it is a class of PHP itself. Any definition of it in the code is a polyfill, that does not get used.
+     */
+    private static function isNativeClass(string $class): bool
+    {
+        return (class_exists($class, false) || interface_exists($class, false)) && (new \ReflectionClass($class))->isInternal();
+    }
+
     private function resolveFunctionName(Expr\FuncCall $call, string $funcKey): ?string
     {
         if (!$call->name instanceof Node\Name) {
@@ -302,6 +310,10 @@ final class CallResolver
         $candidates[] = $call->name->toString();
 
         foreach ($candidates as $candidate) {
+            if (function_exists($candidate) && (new \ReflectionFunction($candidate))->isInternal()) {
+                // Any other definition is a polyfill, that does not get used
+                return null;
+            }
             $key = GlobalCache::findAstNodeKey($candidate);
             if ($key !== null) {
                 return $key;
@@ -327,7 +339,7 @@ final class CallResolver
         $lineage = $this->getLineage($class);
         foreach ($lineage as $ancestor) {
             $key = GlobalCache::findAstNodeKey($ancestor . '::' . $method);
-            if ($key !== null) {
+            if ($key !== null && !self::isNativeClass($ancestor)) {
                 return ['key' => $key, 'class' => $class];
             }
         }
