@@ -338,7 +338,10 @@ class Application
                             $fileInfo = $file instanceof \SplFileInfo ? $file : new \SplFileInfo($file);
                             $filename = $fileInfo->getFilename();
                             if ($iterator->hasChildren()) {
-                                return !in_array($filename, ['.git', 'node_modules', '.history', 'cache'], true);
+                                // Generated files, but not packages such as psr/cache
+                                $isCache = $filename === 'cache' && strpos($fileInfo->getPathname(), DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR) === false;
+
+                                return !$isCache && !in_array($filename, ['.git', 'node_modules', '.history'], true);
                             }
 
                             return $fileInfo->isFile() && $fileInfo->getExtension() === 'php';

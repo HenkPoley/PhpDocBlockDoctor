@@ -46,4 +46,18 @@ final class ProjectClassesTest extends ProjectTestCase
 
         $this->assertSame([], $this->throwsOf('src/Code.php', 'run'));
     }
+
+    public function testReadsPackagesNamedCache(): void
+    {
+        $exception = '<?php namespace Psr\Cache; class CacheException extends \Exception {}';
+        $this->write('vendor/psr/cache/src/CacheException.php', $exception);
+        $code = '<?php class %s { public function run() { throw new \Psr\Cache\CacheException(); } }';
+        $this->write('src/Code.php', sprintf($code, 'Code'));
+        $this->write('src/cache/Generated.php', sprintf($code, 'Generated'));
+
+        $this->runDoctor();
+
+        $this->assertSame(['Psr\Cache\CacheException'], $this->throwsOf('src/Code.php', 'run'));
+        $this->assertSame([], $this->throwsOf('src/cache/Generated.php', 'run'), 'Generated files are left alone');
+    }
 }
