@@ -72,6 +72,28 @@ It cannot track runtime dynamically attached class functions. To compensate it n
 
 Exceptions are never combined into their parent class. If a function may throw both `\Exception` and something that extends it, both are listed. And after `catch (\Throwable $e) { report($e); throw $e; }` you still get the specific exceptions from within the `try`.
 
+## Laravel
+
+Run it from the root of your project, without any options. It reads the directories to update from `composer.json`, so that includes `app/`. It never modifies `vendor/`, unless you include that in `--write-dirs`.
+
+It follows calls through:
+
+* Facades, via their `getFacadeAccessor()` when that returns a class name, and otherwise via `@see`.
+* The container: `app(Foo::class)`, `resolve(Foo::class)`, `app()->make(Foo::class)`, and `App::make(Foo::class)`.
+* Eloquent: `User::where(…)->firstOrFail()`, local scopes, and methods on the model that a query returns.
+* `throw_if()`, `throw_unless()`, `abort()`, and `$request->validate()`.
+
+It does not know about bindings in your service providers, other macros, what your event listeners throw, queued jobs, or route model binding. Interfaces get the exceptions of all their implementations in your own code.
+
+By default you get every exception that may come out of the framework, except for those that provably cannot occur the way you call it. For instance `abort(404)` only throws a `NotFoundHttpException`, and `collect([1])` throws nothing. This goes by:
+
+- the types of arguments, including literal values, and the checks on those such as `is_array()`, `instanceof`, and early returns;
+- the class of `$this`, so methods that are overridden do not count.
+
+Types that are only known from an annotation may be wrong. These are used to rule out calls, but never a `throw` that is right there in the function. An existing `@throws` is only ignored for a call, when it is known where the exception comes from and that cannot be reached. The ones on your own functions always stay, use `--ignore-annotated-throws` to get rid of outdated ones.
+
+On a large application `--trace-throw-origins` may need more than the default limit of 3 GB of memory. Use `php -d memory_limit=-1 vendor/bin/doc-block-doctor` to lift that.
+
 ## Dependencies
 
 Uses `nikic/php-parser` AST parser for PHP.
@@ -85,9 +107,6 @@ Had a crashing "single"-sign-on system that uses customisations of [SimpleSAMLph
 
 ## TODO
 
-* Handle PHP 'magic' such as Laravel Facades. We already handle a bit of __callStatic(), just not all the runtime injection that Laravel must be doing.
-* Propagate (full function-wide) `catch(\Specific\Exception $e)` through the call chain. We can be fairly sure that part of the code won't emit that exception. So you have at least some basic way to clean up the `@throws` annotations.
-* Follow proper ordering of PhpDoc tags. If there is one? @return comes before @throws. @see comes after @throws?
+* Handle more of the runtime injection that Laravel does, such as service provider bindings (`$this->app->bind(Contract::class, Implementation::class)`) and macros.
 * Somehow handle PHP's built-in functionality? Possibly stash `jetbrains/phpstorm-stubs` somewhere outside of vendor? (Should `composer` have a stubs section?) Make a derived version that only keeps the @throws tags? Even though to warn not to trust it, since they don't test exceptions are actually thrown, SOML.
-* Symbolic execution. So we can prove that even though there is `throw new X()` in there, that code path will never execute (for now there's psalm and rector for that).
-* Find some new repos to test on. SimpleSAMLphp seems to be handled reasonably complete. (Famous last words.)
+* Find some new repos to test on. So far: SimpleSAMLphp (a while ago), [Koel](https://github.com/koel/koel), a fresh Laravel application, and the tests of PHP itself.

@@ -8,6 +8,7 @@
       "InvalidArgumentException"
     ],
     "Pitfalls\\MethodChainingMultipleReturns\\Caller::run": [
+      "InvalidArgumentException",
       "RuntimeException"
     ]
   }

@@ -285,17 +285,6 @@ class GlobalCache
     }
 
     /**
-     * @return array<string, string[]>
-     */
-    /**
-     * @psalm-suppress PossiblyUnusedMethod
-     */
-    public static function getAllResolvedThrows(): array
-    {
-        return self::$resolvedThrows;
-    }
-
-    /**
      * @return array<string,string>
      * @psalm-suppress PossiblyUnusedMethod
      */
@@ -337,6 +326,17 @@ class GlobalCache
     public static function setFileUseMap(string $path, array $map): void
     {
         self::$fileUseMaps[$path] = $map;
+    }
+
+    /**
+     * Free the memory of all syntax trees, once the exceptions have been resolved.
+     */
+    public static function clearSyntaxTrees(): void
+    {
+        self::$astNodeMap = [];
+        self::$classNodes = [];
+        // Nodes and their parents refer to each other
+        gc_collect_cycles();
     }
 
     /**

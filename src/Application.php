@@ -71,6 +71,7 @@ class Application
         $filesRead = $this->processFilesPass1($phpFiles, $nodeFinder, $astUtils, $opt);
 
         $this->resolveThrowsGlobally($nodeFinder, $astUtils, $opt);
+        GlobalCache::clearSyntaxTrees();
 
         $filesFixed = $this->updateFiles($phpFiles, $astUtils, $opt);
 
@@ -349,6 +350,7 @@ class Application
      * @param string[] $phpFilePaths
      * @return string[]
      *
+     * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \RangeException
      */
@@ -364,6 +366,7 @@ class Application
 
         GlobalCache::clear();
 
+        $bodyPruner = new BodyPruner($nodeFinder);
         $filesRead = [];
         $nameResolverForPass1    = new NameResolver(null, ['replaceNodes' => false, 'preserveOriginalNames' => true]);
         $parentConnectorForPass1 = new ParentConnectingVisitor();
@@ -403,7 +406,7 @@ class Application
                         $opt->ignoreAnnotatedThrows
                     ),
                 ]);
-
+                $this->dropIrrelevantCode($ast, $nodeFinder, $bodyPruner);
             } catch (Error $e) {
                 if (!$opt->quiet) {
                     echo "Parse error (Pass 1) in {$filePath}: {$e->getMessage()}\n";
@@ -428,224 +431,52 @@ class Application
             echo "\nIntermediate Phase: Globally resolving throws...\n";
         }
 
-        foreach (array_keys(GlobalCache::getResolvedThrows()) as $key) {
-            GlobalCache::setResolvedThrowsForKey($key, []);
-        }
+        $vendorDir = $this->fileSystem->realPath($opt->rootDir . DIRECTORY_SEPARATOR . 'vendor');
+        $funcKeys  = [];
         foreach (array_keys(GlobalCache::getAstNodeMap()) as $funcKey) {
-            $direct    = GlobalCache::getDirectThrowsForKey($funcKey);
-            $annotated = GlobalCache::getAnnotatedThrowsForKey($funcKey);
-            $initial   = $direct;
-            if (!$opt->ignoreAnnotatedThrows) {
-                $initial = array_values(array_unique(array_merge($initial, $annotated)));
-            } else {
-                $initial = array_values(array_unique($initial));
+            GlobalCache::setResolvedThrowsForKey($funcKey, []);
+            // Those in vendor only matter for as far as they are used
+            if ($opt->writeVendor || !$this->isInDir($funcKey, $vendorDir)) {
+                $funcKeys[] = $funcKey;
             }
-            sort($initial);
-            GlobalCache::setResolvedThrowsForKey($funcKey, $initial);
-            $origins = GlobalCache::getThrowOriginsForKey($funcKey);
-            foreach (array_merge($direct, $annotated) as $ex) {
-                if (!isset($origins[$ex])) {
-                    $origins[$ex] = [];
-                }
-            }
-            GlobalCache::setThrowOriginsForKey($funcKey, $origins);
         }
 
-        $maxGlobalIterations   = count(GlobalCache::getAstNodeMap()) + 5;
-        $currentGlobalIteration = 0;
-
-        do {
-            $changedInThisGlobalIteration = false;
-            $currentGlobalIteration++;
-
-            foreach (GlobalCache::getAstNodeMap() as $funcKey => $funcNode) {
-                $filePathOfFunc  = GlobalCache::getFilePathForKey($funcKey) ?? '';
-                $callerNamespace = GlobalCache::getFileNamespace($filePathOfFunc);
-                $callerUseMap    = GlobalCache::getFileUseMap($filePathOfFunc);
-
-                $baseThrows = GlobalCache::getDirectThrowsForKey($funcKey);
-                if (!$opt->ignoreAnnotatedThrows) {
-                    $baseThrows = array_values(array_unique(array_merge(
-                        $baseThrows,
-                        GlobalCache::getAnnotatedThrowsForKey($funcKey)
-                    )));
-                } else {
-                    $baseThrows = array_values(array_unique($baseThrows));
-                }
-
-                $throwsFromCallees = [];
-                $originsFromCallees = [];
-                if ($funcNode->stmts === null) {
-                    // Interface or abstract method - preserve previously resolved throws
-                    $existing   = GlobalCache::getResolvedThrowsForKey($funcKey);
-                    $newThrows  = array_values(array_unique(array_merge($baseThrows, $existing)));
-                    sort($newThrows);
-                    $newOrigins = GlobalCache::getThrowOriginsForKey($funcKey);
-                    if ($this->storeResolvedData($funcKey, $newThrows, $newOrigins)) {
-                        $changedInThisGlobalIteration = true;
-                    }
-
-                    continue;
-                }
-                $callNodes = array_merge(
-                    $nodeFinder->findInstanceOf($funcNode->stmts, Node\Expr\MethodCall::class),
-                    $nodeFinder->findInstanceOf($funcNode->stmts, Node\Expr\StaticCall::class),
-                    $nodeFinder->findInstanceOf($funcNode->stmts, Node\Expr\FuncCall::class),
-                    $nodeFinder->findInstanceOf($funcNode->stmts, Node\Expr\New_::class)
-                );
-
-                foreach ($callNodes as $callNode) {
-                        if ($astUtils->isNodeAfterExecutionEndingStmt($callNode, $funcNode)) {
-                            continue;
-                        }
-                        $calleeKey = $astUtils->getCalleeKey($callNode, $callerNamespace, $callerUseMap, $funcNode);
-                        if ($calleeKey !== null && $calleeKey !== $funcKey) {
-                            $exceptionsFromCallee = GlobalCache::getResolvedThrowsForKey($calleeKey);
-                            foreach ($exceptionsFromCallee as $ex) {
-                                if ($astUtils->isExceptionCaught($callNode, $ex, $funcNode, $callerNamespace, $callerUseMap)) {
-                                    continue;
-                                }
-                                $throwsFromCallees[] = $ex;
-                                $calleeOrigins = GlobalCache::getThrowOriginsForKey($calleeKey);
-                                $orig = $calleeOrigins[$ex] ?? [];
-                                if (!isset($originsFromCallees[$ex])) {
-                                    $originsFromCallees[$ex] = [];
-                                }
-                                foreach ($orig as $chain) {
-                                    if (strpos($chain, $funcKey . ' <- ') !== false) {
-                                        continue; // avoid infinite recursion
-                                    }
-                                    $segments = explode(' <- ', $chain);
-                                    if (preg_match('/:\d+$/', $segments[0])) {
-                                        array_shift($segments);
-                                    }
-                                    $chainWithoutSite = implode(' <- ', $segments);
-                                    if ($chainWithoutSite === '') {
-                                        continue;
-                                    }
-                                    $callSite = $filePathOfFunc . ':' . $callNode->getStartLine();
-                                    $newChain = $callSite . ' <- ' . $funcKey . ' <- ' . $chainWithoutSite;
-                                    if (!in_array($newChain, $originsFromCallees[$ex], true) && count($originsFromCallees[$ex]) < GlobalCache::MAX_ORIGIN_CHAINS) {
-                                        $originsFromCallees[$ex][] = $newChain;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                
-                $newThrows = array_values(array_unique(array_merge($baseThrows, $throwsFromCallees)));
-                sort($newThrows);
-
-                $newOrigins = GlobalCache::getThrowOriginsForKey($funcKey);
-                foreach ($originsFromCallees as $ex => $list) {
-                    if (!isset($newOrigins[$ex])) {
-                        $newOrigins[$ex] = [];
-                    }
-                    foreach ($list as $ch) {
-                        if (!in_array($ch, $newOrigins[$ex], true) && count($newOrigins[$ex]) < GlobalCache::MAX_ORIGIN_CHAINS) {
-                            $newOrigins[$ex][] = $ch;
-                        }
-                    }
-                }
-                foreach ($newOrigins as $ex => $list) {
-                    $list = array_values(array_unique($list));
-                    if (count($list) > GlobalCache::MAX_ORIGIN_CHAINS) {
-                        $list = array_slice($list, 0, GlobalCache::MAX_ORIGIN_CHAINS);
-                    }
-                    $newOrigins[$ex] = $list;
-                }
-
-                if ($this->storeResolvedData($funcKey, $newThrows, $newOrigins)) {
-                    $changedInThisGlobalIteration = true;
-                }
-            }
-
-            $changedFromInterfaces = $this->propagateInterfaceThrows();
-            if ($changedFromInterfaces) {
-                $changedInThisGlobalIteration = true;
-            }
-
-            if ($currentGlobalIteration >= $maxGlobalIterations) {
-                if (!$opt->quiet) {
-                    echo "Warning: Global Throws Resolution max iterations ({$currentGlobalIteration}).\n";
-                }
-                break;
-            }
-        } while ($changedInThisGlobalIteration);
+        $resolver = new ThrowsResolver($astUtils, $nodeFinder);
+        foreach ($resolver->resolve($funcKeys, $opt->traceOrigins || $opt->traceCallSites) as $funcKey => $resolved) {
+            GlobalCache::setResolvedThrowsForKey($funcKey, $resolved['throws']);
+            GlobalCache::setThrowOriginsForKey($funcKey, $resolved['origins'] + GlobalCache::getThrowOriginsForKey($funcKey));
+        }
 
         if (!$opt->quiet) {
             echo "Global Throws Resolution Complete.\n";
         }
     }
 
-    private function propagateInterfaceThrows(): bool
+    /**
+     * Saves lots of memory.
+     *
+     * @param Node[] $ast
+     *
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     */
+    private function dropIrrelevantCode(array $ast, NodeFinder $nodeFinder, BodyPruner $bodyPruner): void
     {
-        $changed = false;
-        foreach (GlobalCache::getInterfaceImplementations() as $iface => $impls) {
-            $impls = array_values(array_unique($impls));
-            $ifacePrefix = ltrim($iface, '\\') . '::';
-            foreach (array_keys(GlobalCache::getAstNodeMap()) as $key) {
-                if (strncmp($key, $ifacePrefix, strlen($ifacePrefix)) !== 0) {
-                    continue;
-                }
-                $method = substr($key, strlen($ifacePrefix));
-                $throws = GlobalCache::getResolvedThrowsForKey($key);
-                $orig   = GlobalCache::getThrowOriginsForKey($key);
-                foreach ($impls as $class) {
-                    $implKey = ltrim($class, '\\') . '::' . $method;
-                    foreach (GlobalCache::getResolvedThrowsForKey($implKey) as $ex) {
-                        if (!in_array($ex, $throws, true)) {
-                            $throws[] = $ex;
-                        }
-                        foreach (GlobalCache::getThrowOriginsForKey($implKey)[$ex] ?? [] as $ch) {
-                            if (!isset($orig[$ex])) {
-                                $orig[$ex] = [];
-                            }
-                            if (!in_array($ch, $orig[$ex], true) && count($orig[$ex]) < GlobalCache::MAX_ORIGIN_CHAINS) {
-                                $orig[$ex][] = $ch;
-                            }
-                        }
-                    }
-                }
-                sort($throws);
-                foreach ($orig as $ex => $list) {
-                    $list = array_values(array_unique($list));
-                    if (count($list) > GlobalCache::MAX_ORIGIN_CHAINS) {
-                        $list = array_slice($list, 0, GlobalCache::MAX_ORIGIN_CHAINS);
-                    }
-                    $orig[$ex] = $list;
-                }
-                if ($throws !== (GlobalCache::getResolvedThrowsForKey($key)) || $orig !== (GlobalCache::getThrowOriginsForKey($key))) {
-                    GlobalCache::setResolvedThrowsForKey($key, $throws);
-                    GlobalCache::setThrowOriginsForKey($key, $orig);
-                    $changed = true;
-                }
+        $functions = $nodeFinder->find($ast, static fn(Node $node): bool => $node instanceof Node\Stmt\ClassMethod || $node instanceof Node\Stmt\Function_);
+        foreach ($functions as $function) {
+            if ($function instanceof Node\Stmt\ClassMethod || $function instanceof Node\Stmt\Function_) {
+                $bodyPruner->prune($function);
             }
         }
-
-        return $changed;
     }
 
     /**
-     * Store resolved throws and origins for a function key.
-     *
-     * @param string   $funcKey
-     * @param string[] $newThrows
-     * @param array<string, string[]> $newOrigins
-     *
-     * @return bool True when data changed.
+     * @param string|false $dir
      */
-    private function storeResolvedData(string $funcKey, array $newThrows, array $newOrigins): bool
+    private function isInDir(string $funcKey, $dir): bool
     {
-        $oldThrows  = GlobalCache::getResolvedThrowsForKey($funcKey);
-        $oldOrigins = GlobalCache::getThrowOriginsForKey($funcKey);
-        if ($newThrows !== $oldThrows || $newOrigins !== $oldOrigins) {
-            GlobalCache::setResolvedThrowsForKey($funcKey, $newThrows);
-            GlobalCache::setThrowOriginsForKey($funcKey, $newOrigins);
-            return true;
-        }
-
-        return false;
+        return $dir !== false
+            && strncmp(GlobalCache::getFilePathForKey($funcKey) ?? '', $dir . DIRECTORY_SEPARATOR, strlen($dir) + 1) === 0;
     }
 
     /**

@@ -13,6 +13,9 @@ use PhpParser\Node\Stmt\Interface_;
 
 class ThrowsGatherer extends NodeVisitorAbstract
 {
+    /** Attribute of `throw` nodes, with the classes of the uncaught exceptions it throws */
+    public const THROWN_CLASSES = 'thrownClasses';
+
     private \PhpParser\NodeFinder $nodeFinder;
 
     private \HenkPoley\DocBlockDoctor\AstUtils $astUtils;
@@ -361,11 +364,6 @@ class ThrowsGatherer extends NodeVisitorAbstract
                 }
             }
         }
-        $filtered = array_filter(
-            $fqcns,
-            static fn(string $fqcn): bool => AstUtils::classOrInterfaceExistsNoAutoload($fqcn)
-        );
-
         $originsForKey = \HenkPoley\DocBlockDoctor\GlobalCache::getThrowOriginsForKey($funcKey);
         foreach ($originsForKey as $ex => $origins) {
             $origins = array_values(array_unique($origins));
@@ -377,7 +375,8 @@ class ThrowsGatherer extends NodeVisitorAbstract
 
         \HenkPoley\DocBlockDoctor\GlobalCache::setThrowOriginsForKey($funcKey, $originsForKey);
 
-        return array_values(array_unique($filtered));
+        // Not all files are read yet, so whether these classes exist gets checked by Application
+        return array_values(array_unique($fqcns));
     }
 
     /**
@@ -510,6 +509,9 @@ class ThrowsGatherer extends NodeVisitorAbstract
     private function recordThrow(string $funcKey, string $fqcn, Node\Expr\Throw_ $throwExpr, array &$fqcns): void
     {
         $fqcns[] = $fqcn;
+        /** @var list<string> $thrown */
+        $thrown = $throwExpr->getAttribute(self::THROWN_CLASSES, []);
+        $throwExpr->setAttribute(self::THROWN_CLASSES, array_merge($thrown, [$fqcn]));
         $loc = $this->filePath . ':' . $throwExpr->getStartLine();
         $chain = $funcKey . ' <- ' . $loc;
         $all = \HenkPoley\DocBlockDoctor\GlobalCache::getThrowOriginsForKey($funcKey);

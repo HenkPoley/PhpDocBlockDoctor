@@ -61,8 +61,8 @@ class AutoloadingTest extends TestCase
         }
 
         $this->assertFalse($autoloadCalled, 'Autoloader should not be called');
-        // Non-existent classes should be filtered out
-        $this->assertSame([], GlobalCache::getDirectThrowsForKey('foo'));
+        // Filtered out by Application, after all files are read
+        $this->assertSame(['Nonexistent\\CustomException'], GlobalCache::getDirectThrowsForKey('foo'));
     }
 
     /**

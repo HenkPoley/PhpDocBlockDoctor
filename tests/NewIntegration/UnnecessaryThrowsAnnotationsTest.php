@@ -246,15 +246,6 @@ class UnnecessaryThrowsAnnotationsTest extends TestCase
                     $changed = true;
                 }
             }
-            $app = new \HenkPoley\DocBlockDoctor\Application(
-                new \HenkPoley\DocBlockDoctor\NativeFileSystem(),
-                new \HenkPoley\DocBlockDoctor\PhpParserAstParser()
-            );
-            $ref = new \ReflectionClass($app);
-            $m   = $ref->getMethod('propagateInterfaceThrows');
-            if ($m->invoke($app)) {
-                $changed = true;
-            }
         } while ($changed && $iteration < $maxIter);
 
         return GlobalCache::getResolvedThrows();
