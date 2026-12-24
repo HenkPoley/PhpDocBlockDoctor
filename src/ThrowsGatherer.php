@@ -147,78 +147,20 @@ class ThrowsGatherer extends NodeVisitorAbstract
 
         $docComment = $node->getDocComment();
         if ($docComment instanceof \PhpParser\Comment\Doc) {
-            $docText = $docComment->getText();
-            $docLines = preg_split('/\R/u', $docText) ?: [];
-            /** @var string|null $currentThrowsFqcnForDesc */
-            $currentThrowsFqcnForDesc = null;
-            $accumulatedDescription = '';
-            foreach ($docLines as $docLineIdx => $docLine) {
-                $isFirstLine = ($docLineIdx === 0 && preg_match('/^\s*\/\*\*/', $docLine));
-                $isLastLine = ($docLineIdx === count($docLines) - 1 && preg_match('/\*\/\s*$/', $docLine));
-                $contentLine = $docLine;
-                if ($isFirstLine) {
-                    $contentLine = preg_replace('/^\s*\/\*\*\s?/', '', $contentLine);
-                }
-                if ($isLastLine) {
-                    $contentLine = preg_replace('/\s*\*\/$/', '', (string)$contentLine);
-                }
-                $contentLine = preg_replace('/^\s*\*\s?/', '', (string)$contentLine);
-                $contentLine = rtrim((string)$contentLine);
-
-                if (preg_match('/^@throws\s+([^\s]+)\s*(.*)/i', $contentLine, $matches)) {
-                    if (
-                        $currentThrowsFqcnForDesc !== null &&
-                        $currentThrowsFqcnForDesc !== '' &&
-                        !isset($originalDescriptionsForKey[$currentThrowsFqcnForDesc]) &&
-                        !in_array(trim($accumulatedDescription), ['', '0'], true)
-                    ) {
-                        \HenkPoley\DocBlockDoctor\GlobalCache::setOriginalDescription(
-                            $key,
-                            $currentThrowsFqcnForDesc,
-                            trim($accumulatedDescription)
-                        );
-                        $originalDescriptionsForKey[$currentThrowsFqcnForDesc] = trim($accumulatedDescription);
+            foreach ($this->parseThrowsTags($docComment->getText()) as $tag) {
+                foreach (explode('|', $tag['types']) as $exceptionName) {
+                    $fqcn = $this->astUtils->resolveStringToFqcn($exceptionName, $this->currentNamespace, $this->useMap);
+                    if ($fqcn === '') {
+                        continue;
                     }
-                    $exceptionNameInAnnotation = trim($matches[1]);
-                    $resolvedFqcnForAnnotation = $this->astUtils->resolveStringToFqcn($exceptionNameInAnnotation, $this->currentNamespace, $this->useMap);
-                    $currentThrowsFqcnForDesc = $resolvedFqcnForAnnotation;
-                    $accumulatedDescription = trim($matches[2]);
-                    if ($resolvedFqcnForAnnotation !== '' && $resolvedFqcnForAnnotation !== '0' && !$this->ignoreAnnotatedThrows) {
-                        $currentAnnotatedThrowsFqcns[] = $resolvedFqcnForAnnotation;
+                    if (!$this->ignoreAnnotatedThrows) {
+                        $currentAnnotatedThrowsFqcns[] = $fqcn;
                     }
-
-                } elseif ($currentThrowsFqcnForDesc !== null && $currentThrowsFqcnForDesc !== '' && !$isFirstLine && !$isLastLine && !preg_match('/^@\w+/', $contentLine)) {
-                    $accumulatedDescription .= (in_array(trim($accumulatedDescription), ['', '0'], true) && $contentLine === '' ? '' : "\n") . $contentLine;
-                } elseif ($isLastLine || preg_match('/^@\w+/', $contentLine)) {
-                    if (
-                        $currentThrowsFqcnForDesc !== null &&
-                        $currentThrowsFqcnForDesc !== '' &&
-                        !in_array(trim($accumulatedDescription), ['', '0'], true) &&
-                        !isset($originalDescriptionsForKey[$currentThrowsFqcnForDesc])
-                    ) {
-                        \HenkPoley\DocBlockDoctor\GlobalCache::setOriginalDescription(
-                            $key,
-                            $currentThrowsFqcnForDesc,
-                            trim($accumulatedDescription)
-                        );
-                        $originalDescriptionsForKey[$currentThrowsFqcnForDesc] = trim($accumulatedDescription);
+                    if ($tag['description'] !== '' && !isset($originalDescriptionsForKey[$fqcn])) {
+                        \HenkPoley\DocBlockDoctor\GlobalCache::setOriginalDescription($key, $fqcn, $tag['description']);
+                        $originalDescriptionsForKey[$fqcn] = $tag['description'];
                     }
-                    $currentThrowsFqcnForDesc = null;
-                    $accumulatedDescription = '';
                 }
-            }
-            if (
-                $currentThrowsFqcnForDesc !== null &&
-                $currentThrowsFqcnForDesc !== '' &&
-                !in_array(trim($accumulatedDescription), ['', '0'], true) &&
-                !isset($originalDescriptionsForKey[$currentThrowsFqcnForDesc])
-            ) {
-                \HenkPoley\DocBlockDoctor\GlobalCache::setOriginalDescription(
-                    $key,
-                    $currentThrowsFqcnForDesc,
-                    trim($accumulatedDescription)
-                );
-                $originalDescriptionsForKey[$currentThrowsFqcnForDesc] = trim($accumulatedDescription);
             }
         }
         \HenkPoley\DocBlockDoctor\GlobalCache::setAnnotatedThrowsForKey(
@@ -227,6 +169,42 @@ class ThrowsGatherer extends NodeVisitorAbstract
         );
 
         return null;
+    }
+
+    /**
+     * Collect the `@throws` tags of a DocBlock, including multi-line descriptions.
+     *
+     * @return list<array{types: string, description: string}>
+     */
+    private function parseThrowsTags(string $docText): array
+    {
+        $tags = [];
+        $current = null;
+        foreach (DocBlockUpdater::splitDocLines($docText) as $line) {
+            $line = rtrim($line);
+            // Generics are of no use here: ModelNotFoundException<\App\Models\User>
+            if (preg_match('/^\s*@throws\s+([^\s<]+)(?:<[^>]*>+)?\s*(.*)/i', $line, $matches) === 1) {
+                if ($current !== null) {
+                    $tags[] = $current;
+                }
+                $current = ['types' => $matches[1], 'description' => $matches[2]];
+            } elseif (preg_match('/^\s*@\w+/', $line) === 1) {
+                if ($current !== null) {
+                    $tags[] = $current;
+                }
+                $current = null;
+            } elseif ($current !== null) {
+                $current['description'] .= "\n" . $line;
+            }
+        }
+        if ($current !== null) {
+            $tags[] = $current;
+        }
+
+        return array_map(
+            static fn(array $tag): array => ['types' => $tag['types'], 'description' => trim($tag['description'])],
+            $tags
+        );
     }
 
     /**

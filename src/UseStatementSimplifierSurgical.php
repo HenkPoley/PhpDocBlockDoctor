@@ -57,8 +57,8 @@ class UseStatementSimplifierSurgical extends NodeVisitorAbstract
             // Construct the new Use_ statement node
             $newUseStmtNode = new Node\Stmt\Use_(
                 [$newUseUse],
-                $node->type, // Carry over type (TYPE_NORMAL, TYPE_FUNCTION, TYPE_CONSTANT)
-                $node->getAttributes() // Carry over attributes from GroupUse
+                $node->type // Carry over type (TYPE_NORMAL, TYPE_FUNCTION, TYPE_CONSTANT)
+                // Not the attributes: those hold the preceding comments, which are outside of the replaced range.
             );
 
             $rawPrinted = $this->printer->prettyPrint([$newUseStmtNode]);
@@ -78,11 +78,8 @@ class UseStatementSimplifierSurgical extends NodeVisitorAbstract
                 $replacementCode = substr($replacementCode, strlen($phpPrefixSpace));
             }
 
-            // Ensure it ends with a newline, as use statements are typically on their own line.
-            // prettyPrint() on an array of statements usually adds this.
-            if (substr_compare($replacementCode, "\n", -strlen("\n")) !== 0) {
-                $replacementCode .= "\n";
-            }
+            // Only the statement itself is replaced, whatever follows it (newline, comment) stays in place.
+            $replacementCode = rtrim($replacementCode);
 
             $this->pendingPatches[] = [
                 'startPos' => $node->getStartFilePos(),

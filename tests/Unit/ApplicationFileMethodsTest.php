@@ -179,7 +179,7 @@ class ApplicationFileMethodsTest extends TestCase
         $filesFixed = self::invokeUpdate($app, [$file], $utils, $opt);
         $this->assertSame([$file], $filesFixed);
         $this->assertGreaterThan(0, $fs->writes);
-        $this->assertSame("<?php\n\nfunction foo() {}\n", $fs->files[$file]);
+        $this->assertSame("<?php\nfunction foo() {}\n", $fs->files[$file]);
     }
 
     public function testResolveDirectoriesHandlesDefaultsAndRelative(): void

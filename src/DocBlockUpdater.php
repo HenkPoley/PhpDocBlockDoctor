@@ -67,7 +67,7 @@ class DocBlockUpdater extends NodeVisitorAbstract
         if ($contentOnlyText === null) {
             return null;
         }
-        $contentLines = preg_split('/\R/u', $contentOnlyText) ?: [];
+        $contentLines = preg_split(DocBlockPatcher::LINE_BREAK_REGEX, $contentOnlyText) ?: [];
         /** @var list<string> $actualContent */
         $actualContent = [];
         $hasMeaningfulContent = false;
@@ -126,9 +126,9 @@ class DocBlockUpdater extends NodeVisitorAbstract
      *
      * @return list<string>
      */
-    private function splitDocLines(string $docText): array
+    public static function splitDocLines(string $docText): array
     {
-        $lines = preg_split('/\R/u', $docText) ?: [];
+        $lines = preg_split(DocBlockPatcher::LINE_BREAK_REGEX, $docText) ?: [];
         /** @var list<string> $result */
         $result = [];
         foreach ($lines as $i => $line) {
@@ -177,12 +177,13 @@ class DocBlockUpdater extends NodeVisitorAbstract
         $hasAnyContentForNewDocBlock = false;
 
         if ($docCommentNode instanceof \PhpParser\Comment\Doc) {
-            $originalLines = $this->splitDocLines($docCommentNode->getText());
+            $originalLines = self::splitDocLines($docCommentNode->getText());
             /** @var list<string> $currentGenericTagLines */
             $currentGenericTagLines = [];
             $isInsideGenericTag = false;
+            $isInsideThrowsTag = false;
 
-            foreach ($originalLines as $lineIdx => $lineContent) {
+            foreach ($originalLines as $lineContent) {
                 $trimmedLineContent = trim($lineContent);
 
                 if (preg_match('/^@throws\s/i', $trimmedLineContent)) {
@@ -193,15 +194,13 @@ class DocBlockUpdater extends NodeVisitorAbstract
                         $currentGenericTagLines = [];
                     }
                     $isInsideGenericTag = false;
-                    while ($lineIdx + 1 < count($originalLines) - 1 &&
-                        !preg_match('/^@\w+/', trim($originalLines[$lineIdx + 1]))) {
-                        $lineIdx++;
-                    }
+                    $isInsideThrowsTag = true;
 
                     continue;
                 }
 
                 if (preg_match('/^@\w+/', $trimmedLineContent)) {
+                    $isInsideThrowsTag = false;
                     if ($currentGenericTagLines !== []) {
                         foreach ($currentGenericTagLines as $tagLine) {
                             $newDocBlockContentLines[] = $tagLine;
@@ -210,6 +209,10 @@ class DocBlockUpdater extends NodeVisitorAbstract
                     $currentGenericTagLines = [$lineContent];
                     $isInsideGenericTag = true;
                     $hasAnyContentForNewDocBlock = true;
+                } elseif ($isInsideThrowsTag) {
+                    // Continuation of a @throws description, ThrowsGatherer already stored
+                    // it and it is written back together with its tag.
+                    continue;
                 } elseif ($isInsideGenericTag) {
                     $currentGenericTagLines[] = $lineContent;
                     if ($trimmedLineContent !== '') {
@@ -282,7 +285,7 @@ class DocBlockUpdater extends NodeVisitorAbstract
                     $description = $originalNodeDescriptions[$fqcn] ?? ($originalNodeDescriptions[ltrim($fqcn, '\\')] ?? '');
                 }
                 $throwsLine = '@throws ' . $fqcnWithBackslash;
-                if (!empty($description)) {
+                if ($description !== '') {
                     $descLines = explode("\n", $description);
                     $throwsLine .= ' ' . array_shift($descLines);
                     $newDocBlockContentLines[] = $throwsLine;
@@ -312,7 +315,7 @@ class DocBlockUpdater extends NodeVisitorAbstract
 
         $originalNormalizedDocText = null;
         if ($docCommentNode instanceof \PhpParser\Comment\Doc) {
-            $lines = $this->splitDocLines($docCommentNode->getText());
+            $lines = self::splitDocLines($docCommentNode->getText());
             if ($lines !== []) {
                 $originalTextToNormalize = implode("\n", $lines);
                 $originalNormalizedDocText = $this->normalizeDocBlockString($originalTextToNormalize);

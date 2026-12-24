@@ -13,11 +13,7 @@ class DocBlockUpdaterUtilitiesTest extends TestCase
 {
     public function testSplitDocLines(): void
     {
-        $utils = new AstUtils();
-        $updater = new DocBlockUpdater($utils, 'dummy.php', false, false, true);
-        $ref = new \ReflectionMethod(DocBlockUpdater::class, 'splitDocLines');
-        $doc = "/**\n * Foo\n * Bar\n */";
-        $result = $ref->invoke($updater, $doc);
+        $result = DocBlockUpdater::splitDocLines("/**\n * Foo\n * Bar\n */");
         $this->assertSame(['', 'Foo', 'Bar', ''], $result);
     }
 

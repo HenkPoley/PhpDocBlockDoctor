@@ -758,111 +758,13 @@ class Application
                         break;
                     }
 
-                    if (strpos($currentFileContent, "\r\n") !== false) {
-                        $lineEnding = "\r\n";
-                    } elseif (strpos($currentFileContent, "\r") !== false) {
-                        $lineEnding = "\r";
-                    } else {
-                        $lineEnding = "\n";
-                    }
-                    $originalLinesForIndent = preg_split('/\R/u', $currentFileContent) ?: [];
-                    $newlineSearch = $lineEnding === "\r\n" ? "\n" : $lineEnding;
-                    $patchesForFile = $docBlockUpdater->pendingPatches;
-                    usort($patchesForFile, fn(array $a, array $b): int => $b['patchStart'] <=> $a['patchStart']);
-
-                    $newFileContent = $currentFileContent;
-                    foreach ($patchesForFile as $patch) {
-                        $baseIndent = '';
-                        if ($patch['type'] === 'add' || $patch['type'] === 'update') {
-                            $nodeToIndentFor = $patch['node'];
-                            $nodeStartLine   = $nodeToIndentFor->getStartLine();
-
-                            if ($nodeStartLine > 0
-                                && isset($originalLinesForIndent[$nodeStartLine - 1])
-                                && preg_match('/^(\s*)/', $originalLinesForIndent[$nodeStartLine - 1], $indentMatches)
-                            ) {
-                                $baseIndent = $indentMatches[1];
-                            }
-
-                            $newDocText = $patch['newDocText'];
-                            if ($newDocText === null) {
-                                continue;
-                            }
-                            $docBlockLines   = explode("\n", $newDocText);
-                            $indentedLines = [];
-                            foreach ($docBlockLines as $docLine) {
-                                $indentedLines[] = $baseIndent . $docLine;
-                            }
-                            $indentedDocBlock = implode($lineEnding, $indentedLines);
-
-                            if ($patch['type'] === 'add') {
-                                $replacementText = $indentedDocBlock . $lineEnding;
-                                $lineStartPos    = strrpos(
-                                    substr($newFileContent, 0, $patch['patchStart']),
-                                    $newlineSearch
-                                );
-                                $currentAppliedPatchStartPos = ($lineStartPos !== false ? $lineStartPos + 1 : 0);
-                                $currentAppliedOriginalLength = 0;
-                            } else {
-                                $lf      = $newlineSearch;
-                                $upToSlash = substr($newFileContent, 0, $patch['patchStart']);
-                                $lastNl  = strrpos($upToSlash, $lf);
-                                $lineStart = $lastNl === false ? 0 : $lastNl + 1;
-
-                                $currentAppliedPatchStartPos = $lineStart;
-                                $currentAppliedOriginalLength = $patch['patchEnd'] - $lineStart + 1;
-                                $replacementText = $indentedDocBlock;
-                            }
-                        } elseif ($patch['type'] === 'remove') {
-                            $replacementText = '';
-                            $currentAppliedPatchStartPos = $patch['patchStart'];
-                            $currentAppliedOriginalLength = $patch['patchEnd'] - $patch['patchStart'] + 1;
-
-                            if ($currentAppliedPatchStartPos > 0) {
-                                $startOfLine = strrpos(
-                                    substr($newFileContent, 0, $currentAppliedPatchStartPos),
-                                    $newlineSearch
-                                );
-                                $startOfLine = ($startOfLine === false) ? 0 : $startOfLine + 1;
-                            } else {
-                                $startOfLine = 0;
-                            }
-
-                            $isDocBlockAlone = trim(
-                                    substr(
-                                        $newFileContent,
-                                        $startOfLine,
-                                        $currentAppliedPatchStartPos - $startOfLine
-                                    )
-                                ) === '';
-
-                            $newlineLenAfter = 0;
-                            if (substr($newFileContent, $patch['patchEnd'] + 1, strlen($lineEnding)) === $lineEnding) {
-                                $newlineLenAfter = strlen($lineEnding);
-                            }
-
-                            if ($isDocBlockAlone && $newlineLenAfter > 0) {
-                                $currentAppliedPatchStartPos   = $startOfLine;
-                                $currentAppliedOriginalLength = ($patch['patchEnd'] + $newlineLenAfter)
-                                    - $currentAppliedPatchStartPos;
-                            }
-                        } else {
-                            continue;
-                        }
-
-                        $newFileContent = substr_replace(
-                            $newFileContent,
-                            $replacementText,
-                            $currentAppliedPatchStartPos,
-                            $currentAppliedOriginalLength
-                        );
-                    }
+                    $newFileContent = (new DocBlockPatcher())->apply($currentFileContent, $docBlockUpdater->pendingPatches);
 
                     if ($newFileContent !== $currentFileContent) {
-                    $writeOk = $this->fileSystem->putContents($filePath, $newFileContent);
-                    if (!$writeOk && !$opt->quiet) {
-                        echo "  ! Unable to write file: {$filePath}\n";
-                    }
+                        $writeOk = $this->fileSystem->putContents($filePath, $newFileContent);
+                        if (!$writeOk && !$opt->quiet) {
+                            echo "  ! Unable to write file: {$filePath}\n";
+                        }
                         if ($verbose && !$opt->quiet) {
                             echo "    → Applied DocBlock changes to {$filePath}\n";
                         }
@@ -987,8 +889,7 @@ class Application
      */
     private function calculateLineShifts(string $content, array $patches): array
     {
-        $lineEnding = $this->detectLineEnding($content);
-        $newlineSearch = $lineEnding === "\r\n" ? "\n" : $lineEnding;
+        $patcher = new DocBlockPatcher();
         $shifts = [];
 
         foreach ($patches as $patch) {
@@ -1002,23 +903,8 @@ class Application
             }
 
             if ($patch['type'] === 'remove' && $patchEnd >= $patchStart && $patchEnd >= 0) {
-                $startOfLine = 0;
-                if ($patchStart > 0) {
-                    $linePrefix = substr($content, 0, $patchStart);
-                    $lineStartPos = strrpos($linePrefix, $newlineSearch);
-                    $startOfLine = ($lineStartPos === false) ? 0 : $lineStartPos + 1;
-                }
-                $isDocBlockAlone = trim(substr($content, $startOfLine, $patchStart - $startOfLine)) === '';
-                $newlineLenAfter = 0;
-                $afterPos = $patchEnd + 1;
-                if ($afterPos >= 0 && $afterPos + strlen($lineEnding) <= strlen($content)
-                    && substr($content, $afterPos, strlen($lineEnding)) === $lineEnding) {
-                    $newlineLenAfter = strlen($lineEnding);
-                }
-                if ($isDocBlockAlone && $newlineLenAfter > 0) {
-                    $length = ($patchEnd - $startOfLine + 1) + $newlineLenAfter;
-                    $oldSegment = substr($content, $startOfLine, $length);
-                }
+                [$start, $length] = $patcher->getRemovalRange($content, $patchStart, $patchEnd);
+                $oldSegment = substr($content, $start, $length);
             }
 
             $oldBreaks = $this->countLineBreaks($oldSegment);
@@ -1050,21 +936,7 @@ class Application
             return 0;
         }
 
-        $matches = preg_match_all('/\R/', $text);
-
-        return $matches === false ? 0 : $matches;
-    }
-
-    private function detectLineEnding(string $content): string
-    {
-        if (strpos($content, "\r\n") !== false) {
-            return "\r\n";
-        }
-        if (strpos($content, "\r") !== false) {
-            return "\r";
-        }
-
-        return "\n";
+        return (int) preg_match_all(DocBlockPatcher::LINE_BREAK_REGEX, $text);
     }
 
     /**

@@ -61,7 +61,7 @@ class UseStatementSimplifierSurgicalTest extends TestCase
         $this->assertStringContainsString('use Foo\\Bar\\Baz as Qux;', $newCode);
     }
 
-    public function testPrinterPrefixStrippedAndNewlineAdded(): void
+    public function testPrinterPrefixStrippedAndNoNewlineAdded(): void
     {
         $code = <<<'PHP'
         <?php
@@ -88,7 +88,7 @@ class UseStatementSimplifierSurgicalTest extends TestCase
 
         $patch = $visitor->pendingPatches[0] ?? null;
         $this->assertNotNull($patch);
-        $this->assertSame("use Foo\\Bar\\Baz;\n", $patch['replacementText']);
+        $this->assertSame("use Foo\\Bar\\Baz;", $patch['replacementText']);
     }
 
     public function testNoPatchForMultipleGroupUse(): void
