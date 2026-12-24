@@ -19,23 +19,23 @@ class DocBlockUpdaterUtilitiesTest extends TestCase
 
     public function testGetNodeSignatureForMessage(): void
     {
-        $utils = $this->createMock(AstUtils::class);
+        $utils = $this->createStub(AstUtils::class);
         $utils->method('getNodeKey')->willReturn('foo');
         $fn = new Function_('foo');
         $updater = new DocBlockUpdater($utils, 'dummy.php', false, false, true);
         $ref = new \ReflectionMethod(DocBlockUpdater::class, 'getNodeSignatureForMessage');
         $this->assertSame('foo', $ref->invoke($updater, $fn));
 
-        $utils2 = $this->createMock(AstUtils::class);
+        $utils2 = $this->createStub(AstUtils::class);
         $utils2->method('getNodeKey')->willReturn('');
         $fn2 = new Function_('bar');
         $updater2 = new DocBlockUpdater($utils2, 'dummy.php', false, false, true);
         $ref2 = new \ReflectionMethod(DocBlockUpdater::class, 'getNodeSignatureForMessage');
         $this->assertSame('bar()', $ref2->invoke($updater2, $fn2));
 
-        $utils3 = $this->createMock(AstUtils::class);
+        $utils3 = $this->createStub(AstUtils::class);
         $utils3->method('getNodeKey')->willReturn(null);
-        $node = $this->createMock(Node::class);
+        $node = $this->createStub(Node::class);
         $updater3 = new DocBlockUpdater($utils3, 'dummy.php', false, false, true);
         $ref3 = new \ReflectionMethod(DocBlockUpdater::class, 'getNodeSignatureForMessage');
         $this->assertSame('unknown_node_type', $ref3->invoke($updater3, $node));

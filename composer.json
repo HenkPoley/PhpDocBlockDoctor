@@ -28,7 +28,7 @@
 		}
 	],
 	"require-dev": {
-		"phpunit/phpunit": "^11.5",
+		"phpunit/phpunit": "^11.5 || ^12.5 || ^13.5",
 		"rector/rector": "^2.3",
 		"vimeo/psalm": "^6.16 || ^7.50",
 		"carthage-software/mago": "^1.69",
