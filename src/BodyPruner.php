@@ -175,8 +175,9 @@ final class BodyPruner
         ) {
             return $expr;
         }
-        if ($expr instanceof Node\Scalar\String_) {
-            return $this->expressions[$expr->value !== '' && $expr->value !== '0' ? 'text' : 'string'];
+        $text = self::getLiteralText($expr);
+        if ($text !== null) {
+            return $this->expressions[$text !== '' && $text !== '0' ? 'text' : 'string'];
         }
         if ($expr instanceof Expr\Array_ && $expr->items === []) {
             return $expr;
@@ -192,6 +193,26 @@ final class BodyPruner
         }
 
         return $this->expressions['unknown'];
+    }
+
+    /**
+     * Long texts are often split over several lines, that is still one literal text.
+     */
+    private static function getLiteralText(Expr $expr): ?string
+    {
+        if ($expr instanceof Node\Scalar\String_) {
+            return $expr->value;
+        }
+        if ($expr instanceof Expr\ConstFetch && $expr->name->toString() === 'PHP_EOL') {
+            return "\n";
+        }
+        if (!$expr instanceof Expr\BinaryOp\Concat) {
+            return null;
+        }
+        $left  = self::getLiteralText($expr->left);
+        $right = self::getLiteralText($expr->right);
+
+        return $left === null || $right === null ? null : $left . $right;
     }
 
     private function isReplaceable(Node $node, string $name): bool
