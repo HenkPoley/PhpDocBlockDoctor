@@ -294,6 +294,25 @@ final class CallResolver
         return (class_exists($class, false) || interface_exists($class, false)) && (new \ReflectionClass($class))->isInternal();
     }
 
+    /**
+     * The expression that is the value of a class constant.
+     */
+    public function getConstant(string $class, string $name): ?Expr
+    {
+        foreach ($this->getLineage($class) as $ancestor) {
+            $node = GlobalCache::getClassNode($ancestor);
+            foreach ($node === null ? [] : $node->getConstants() as $declaration) {
+                foreach ($declaration->consts as $constant) {
+                    if ($constant->name->toString() === $name) {
+                        return $constant->value;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
     private function resolveFunctionName(Expr\FuncCall $call, string $funcKey): ?string
     {
         if (!$call->name instanceof Node\Name) {

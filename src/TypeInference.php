@@ -352,7 +352,14 @@ final class TypeInference
             return $class === null ? null : [($expr->class->toLowerString() === 'static' ? 'obj:' : 'new:') . $class];
         }
         if ($expr instanceof Expr\ClassConstFetch) {
-            return $expr->name instanceof Node\Identifier && $expr->name->toLowerString() === 'class' ? ['truthy-string'] : null;
+            if ($expr->name instanceof Node\Identifier && $expr->name->toLowerString() === 'class') {
+                return ['truthy-string'];
+            }
+        }
+        if ($expr instanceof Expr\ClassConstFetch) {
+            $integer = $this->getInteger($scope, $expr);
+
+            return $integer === null ? null : ['int:' . $integer];
         }
         if ($expr instanceof Expr\PropertyFetch && $expr->var instanceof Expr\Variable && $expr->var->name === 'this' && $expr->name instanceof Node\Identifier && $scope->thisClass !== null) {
             [$type, $isCertain] = $this->callResolver->getPropertyType(
@@ -372,6 +379,27 @@ final class TypeInference
         }
         if ($expr instanceof Expr\FuncCall || $expr instanceof Expr\MethodCall || $expr instanceof Expr\StaticCall) {
             return $this->getReturnType($scope, $expr, $facts, $depth);
+        }
+
+        return null;
+    }
+
+    /**
+     * Value of a class constant, when it is certain.
+     */
+    private function getInteger(Scope $scope, Expr $expr, int $depth = 0): ?int
+    {
+        if ($depth > self::MAX_DEPTH) {
+            return null;
+        }
+        if ($expr instanceof Node\Scalar\Int_) {
+            return $expr->value;
+        }
+        if ($expr instanceof Expr\ClassConstFetch && $expr->class instanceof Node\Name && $expr->class->toLowerString() !== 'static' && $expr->name instanceof Node\Identifier) {
+            $class = $this->callResolver->getClassOfName($expr->class, $scope);
+            $value = $class === null ? null : $this->callResolver->getConstant($class, $expr->name->toString());
+
+            return $value === null ? null : $this->getInteger($scope, $value, $depth + 1);
         }
 
         return null;

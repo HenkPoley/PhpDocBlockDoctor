@@ -18,6 +18,7 @@ final class ImpossibleThrowsTest extends ProjectTestCase
         class A extends \RuntimeException {}
         class B extends \RuntimeException {}
         class C extends \RuntimeException {}
+        class Status { const NOT_FOUND = 404; }
 
         interface Shape { public function area($unit = null); }
         class Circle implements Shape { public function area($unit = null) { if ($unit === null) { return 1; } throw new A(); } }
@@ -109,6 +110,7 @@ final class ImpossibleThrowsTest extends ProjectTestCase
         return [
             'literal argument'                    => ['\Lib\code(404);', ['A']],
             'other literal argument'              => ['\Lib\code(403);', ['B']],
+            'class constant'                      => ['\Lib\code(\Lib\Status::NOT_FOUND);', ['A']],
             'unknown argument'                    => ['\Lib\code($x);', ['A', 'B']],
             'spread arguments'                    => ['\Lib\code(...$x);', ['A', 'B']],
             'named argument'                      => ['\Lib\code(code: 404);', ['A']],
