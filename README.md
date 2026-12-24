@@ -49,6 +49,8 @@ Options:
   --trace-throw-origins  Replace @throws descriptions with origin locations and call chain
   --trace-throw-call-sites  Replace @throws descriptions with call site line numbers
   --ignore-annotated-throws Ignore existing @throws annotations when analyzing
+  --vendor-throws=all  Include everything thrown deep inside of vendor/ (default)
+  --vendor-throws=documented  Only include what the called vendor function itself documents or throws, for less detail and memory use
   --simplify-use-statements Enable `use Foo\Bar\{Baz}` simplification (default)
   --no-simplify-use-statements Disable `use` statement simplification
 ```
@@ -93,6 +95,8 @@ By default you get every exception that may come out of the framework, except fo
 - `Event::fake()`, `Carbon::setTestNow()` and such only being used by tests.
 
 Types that are only known from an annotation may be wrong. These are used to rule out calls, but never a `throw` that is right there in the function. An existing `@throws` is only ignored for a call, when it is known where the exception comes from and that cannot be reached. The ones on your own functions always stay, use `--ignore-annotated-throws` to get rid of outdated ones.
+
+What remains can still be a lot, about anything that uses the database for example. With `--vendor-throws=documented`, functions in `vendor/` only contribute the exceptions that they document or throw themselves. That is far shorter, but also hides specific exceptions such as the `QueryException` behind a `DB::transaction()`.
 
 On a large application `--trace-throw-origins` may need more than the default limit of 3 GB of memory. Use `php -d memory_limit=-1 vendor/bin/doc-block-doctor` to lift that.
 

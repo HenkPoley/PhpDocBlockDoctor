@@ -157,6 +157,14 @@ class LaravelProjectTest extends ProjectTestCase
         $this->assertSame($vendorBefore, $this->read(self::FRAMEWORK . 'Vendor.php'), 'vendor/ must not be modified');
     }
 
+    public function testDocumentedVendorThrowsOnly(): void
+    {
+        $this->runDoctor('--vendor-throws=documented');
+
+        $this->assertSame([], $this->throwsOf('app/Service.php', 'deep'));
+        $this->assertSame(['Vendor\\HttpException'], $this->throwsOf('app/Service.php', 'helper'));
+    }
+
     public function testExceptionsAreNotCombinedIntoTheirParent(): void
     {
         $this->write('app/All.php', <<<'PHP'

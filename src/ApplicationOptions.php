@@ -31,4 +31,10 @@ class ApplicationOptions
 
     /** Whether vendor/ may be modified, only when the user asked for specific directories. */
     public bool $writeVendor = false;
+
+    /**
+     * Whether everything thrown deep inside of vendor/ is relevant, or only what the
+     * called vendor function itself documents or throws.
+     */
+    public bool $deepVendorThrows = true;
 }

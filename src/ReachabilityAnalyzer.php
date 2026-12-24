@@ -15,6 +15,9 @@ use PhpParser\NodeFinder;
  */
 final class ReachabilityAnalyzer
 {
+    /** Attribute of functions of which part of the body was dropped */
+    public const IS_INCOMPLETE = 'isIncomplete';
+
     private const MAX_NESTING = 6;
 
     /** In place of the type of an argument that was not passed to an interface method */
@@ -235,6 +238,7 @@ final class ReachabilityAnalyzer
             return $this->returnTypes[$key] ?? [null, true];
         }
         if ($this->nesting >= self::MAX_NESTING
+            || $scope->func->getAttribute(self::IS_INCOMPLETE) === true
             || $this->nodeFinder->findFirst($scope->func->getStmts() ?? [], static fn(Node $node): bool => $node instanceof Expr\Yield_ || $node instanceof Expr\YieldFrom || $node instanceof Node\Stmt\Goto_) !== null
         ) {
             return [null, true];

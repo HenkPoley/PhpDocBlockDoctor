@@ -41,6 +41,9 @@ final class ThrowsResolver
 
     private EventListeners $eventListeners;
 
+    /** @var string|false Directory of which the functions are not followed any further */
+    private $shallowDir;
+
     /** @var list<Scope> */
     private array $scopes = [];
 
@@ -72,13 +75,16 @@ final class ThrowsResolver
     private array $unattributedThrows = [];
 
     /**
+     * @param string|false $shallowDir
+     *
      * @throws \InvalidArgumentException
      * @throws \LogicException
      */
-    public function __construct(AstUtils $astUtils, NodeFinder $nodeFinder)
+    public function __construct(AstUtils $astUtils, NodeFinder $nodeFinder, $shallowDir)
     {
         $this->astUtils     = $astUtils;
         $this->nodeFinder   = $nodeFinder;
+        $this->shallowDir   = $shallowDir;
         $this->callResolver = new CallResolver($astUtils, $nodeFinder);
         $typeFacts          = new TypeFacts($astUtils);
         $this->eventListeners = new EventListeners($astUtils, $typeFacts);
@@ -173,8 +179,9 @@ final class ThrowsResolver
     {
         $scope     = $this->scopes[$id];
         $func      = $scope->func;
+        $isShallow = $this->isShallow($scope->funcKey);
         if ($func->getStmts() === null) {
-            foreach ($this->getImplementations($id) as $implementation => $class) {
+            foreach ($isShallow ? [] : $this->getImplementations($id) as $implementation => $class) {
                 $callee = GlobalCache::getAstNode($implementation);
                 if ($callee !== null) {
                     $this->addEdge($id, $this->getScopeId($implementation, $class, $this->analyzer->passArguments($scope, $implementation, $callee)), null, false);
@@ -208,7 +215,7 @@ final class ThrowsResolver
                     GlobalCache::addThrowOrigin($scope->funcKey, $exception, $scope->funcKey . ' <- ' . $file . ':' . $node->getStartLine());
                 }
             }
-            if ($exceptions !== [] || $node instanceof Expr\Throw_) {
+            if ($exceptions !== [] || $isShallow || $node instanceof Expr\Throw_) {
                 continue;
             }
 
@@ -304,6 +311,12 @@ final class ThrowsResolver
         }
 
         return $implementations;
+    }
+
+    private function isShallow(string $funcKey): bool
+    {
+        return $this->shallowDir !== false
+            && strncmp(GlobalCache::getFilePathForKey($funcKey) ?? '', $this->shallowDir . DIRECTORY_SEPARATOR, strlen($this->shallowDir) + 1) === 0;
     }
 
     private static function isInTry(Node $node, Node $boundary): bool

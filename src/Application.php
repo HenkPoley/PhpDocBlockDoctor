@@ -154,6 +154,12 @@ class Application
                 continue;
             }
 
+            if ($arg === '--vendor-throws=all' || $arg === '--vendor-throws=documented') {
+                $opt->deepVendorThrows = $arg === '--vendor-throws=all';
+
+                continue;
+            }
+
             if (strncmp($arg, '--read-dirs=', strlen('--read-dirs=')) === 0) {
                 $dirs       = substr($arg, 12);
                 $opt->readDirs = array_filter(array_map('trim', explode(',', $dirs)));
@@ -366,6 +372,7 @@ class Application
 
         GlobalCache::clear();
 
+        $shallowDir = $this->getShallowDir($opt);
         $bodyPruner = new BodyPruner($nodeFinder);
         $filesRead = [];
         $nameResolverForPass1    = new NameResolver(null, ['replaceNodes' => false, 'preserveOriginalNames' => true]);
@@ -406,7 +413,8 @@ class Application
                         $opt->ignoreAnnotatedThrows
                     ),
                 ]);
-                $this->dropIrrelevantCode($ast, $nodeFinder, $bodyPruner);
+                $isShallow = $shallowDir !== false && strncmp($filePath, $shallowDir . DIRECTORY_SEPARATOR, strlen($shallowDir) + 1) === 0;
+                $this->dropIrrelevantCode($ast, $nodeFinder, $bodyPruner, $isShallow);
             } catch (Error $e) {
                 if (!$opt->quiet) {
                     echo "Parse error (Pass 1) in {$filePath}: {$e->getMessage()}\n";
@@ -441,7 +449,7 @@ class Application
             }
         }
 
-        $resolver = new ThrowsResolver($astUtils, $nodeFinder);
+        $resolver = new ThrowsResolver($astUtils, $nodeFinder, $this->getShallowDir($opt));
         foreach ($resolver->resolve($funcKeys, $opt->traceOrigins || $opt->traceCallSites) as $funcKey => $resolved) {
             GlobalCache::setResolvedThrowsForKey($funcKey, $resolved['throws']);
             GlobalCache::setThrowOriginsForKey($funcKey, $resolved['origins'] + GlobalCache::getThrowOriginsForKey($funcKey));
@@ -453,19 +461,44 @@ class Application
     }
 
     /**
+     * The directory of which only the functions called directly are relevant, if any.
+     *
+     * @return string|false
+     */
+    private function getShallowDir(ApplicationOptions $opt)
+    {
+        return !$opt->deepVendorThrows
+            ? $this->fileSystem->realPath($opt->rootDir . DIRECTORY_SEPARATOR . 'vendor')
+            : false;
+    }
+
+    /**
      * Saves lots of memory.
      *
      * @param Node[] $ast
+     * @param bool $isShallow When calls are not followed from here. Then all that still matters
+     *                        are the exceptions thrown, and what undocumented functions return.
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
      */
-    private function dropIrrelevantCode(array $ast, NodeFinder $nodeFinder, BodyPruner $bodyPruner): void
+    private function dropIrrelevantCode(array $ast, NodeFinder $nodeFinder, BodyPruner $bodyPruner, bool $isShallow): void
     {
         $functions = $nodeFinder->find($ast, static fn(Node $node): bool => $node instanceof Node\Stmt\ClassMethod || $node instanceof Node\Stmt\Function_);
         foreach ($functions as $function) {
-            if ($function instanceof Node\Stmt\ClassMethod || $function instanceof Node\Stmt\Function_) {
-                $bodyPruner->prune($function);
+            if (!($function instanceof Node\Stmt\ClassMethod || $function instanceof Node\Stmt\Function_) || $function->stmts === null) {
+                continue;
+            }
+            $bodyPruner->prune($function);
+            if (!$isShallow) {
+                continue;
+            }
+            $relevant = $nodeFinder->findFirst($function->stmts ?? [], static fn(Node $node): bool => $node instanceof Node\Expr\Throw_
+                || ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name && in_array($node->name->toLowerString(), ['throw_if', 'throw_unless'], true))
+                || ($node instanceof Node\Stmt\Return_ && $node->expr instanceof Node\Expr\New_));
+            if ($relevant === null) {
+                $function->stmts = [];
+                $function->setAttribute(ReachabilityAnalyzer::IS_INCOMPLETE, true);
             }
         }
     }
@@ -834,6 +867,9 @@ Options:
   --trace-throw-origins     Replace @throws descriptions with origin locations and call chain
   --trace-throw-call-sites  Replace @throws descriptions with call site line numbers
   --ignore-annotated-throws Ignore existing @throws annotations when analyzing
+  --vendor-throws=all       Include everything thrown deep inside of vendor/ (default)
+  --vendor-throws=documented Only include what the called vendor function itself documents
+                            or throws, for less detail and memory use
   --simplify-use-statements Enable `use Foo\Bar\{Baz}` simplification (default)
   --no-simplify-use-statements Disable `use` statement simplification
 
