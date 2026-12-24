@@ -125,7 +125,8 @@ final class ThrowsResolver
 
     /**
      * @param list<string> $funcKeys
-     * @return array<string, array{throws: list<string>, origins: array<string, string[]>}>
+     * @return array<string, array{throws: list<string>, direct: list<string>, origins: array<string, string[]>}> The
+     *         direct ones are those that the function throws itself
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
@@ -153,7 +154,7 @@ final class ThrowsResolver
         foreach ($roots as $funcKey => $id) {
             $throws = $this->fromBits($resolved[$id]);
             sort($throws);
-            $result[$funcKey] = ['throws' => $throws, 'origins' => $origins[$id] ?? []];
+            $result[$funcKey] = ['throws' => $throws, 'direct' => $this->fromBits($this->thrown[$id]), 'origins' => $origins[$id] ?? []];
         }
 
         return $result;

@@ -38,6 +38,9 @@ class ApplicationOptions
      */
     public bool $deepVendorThrows = true;
 
+    /** Whether to only add the exceptions that a function throws itself, not those of the functions it calls. */
+    public bool $onlyDirectThrows = false;
+
     /** Whether data of an unknown type may be of any class that is Arrayable and such. */
     public bool $includeUnknownData = false;
 }

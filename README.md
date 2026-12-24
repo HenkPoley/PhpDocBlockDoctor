@@ -49,6 +49,8 @@ Options:
   --trace-throw-origins  Replace @throws descriptions with origin locations and call chain
   --trace-throw-call-sites  Replace @throws descriptions with call site line numbers
   --ignore-annotated-throws Ignore existing @throws annotations when analyzing
+  --throws=all       Include what the called functions throw (default)
+  --throws=direct    Only add what a function throws itself, or a function of PHP that it calls
   --vendor-throws=all  Include everything thrown deep inside of vendor/ (default)
   --vendor-throws=documented  Only include what the called vendor function itself documents or throws, for less detail and memory use
   --unknown-data=ignore  Leave out what data of an unknown type might throw, `--verbose` lists where that is (default)
@@ -75,6 +77,8 @@ Thrown exceptions and `@throws` annotations bubble up along the call chain. It t
 It cannot track runtime dynamically attached class functions. To compensate it normally believes any `@throws` that are already annotated. Sadly the `@method` annotation for "Laravel Facade"-like cannot specify thrown exceptions, it is not in the spec, so good luck. With the `--ignore-annotated-throws` option you can disable this behaviour and clean out stale annotations.
 
 Exceptions are never combined into their parent class. If a function may throw both `\Exception` and something that extends it, both are listed. And after `catch (\Throwable $e) { report($e); throw $e; }` you still get the specific exceptions from within the `try`.
+
+When that is too much, for example to propose to a project that you contribute to, use `--throws=direct`. That only adds the exceptions of a `throw` in the function itself, and of the functions of PHP that it calls. So each can be verified by just looking at that function. Existing annotations stay. Since it does not tell what the called functions throw, a `catch (\Throwable $e) { throw $e; }` is just a `\Throwable` then.
 
 ## PHP itself
 

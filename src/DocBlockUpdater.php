@@ -179,7 +179,7 @@ class DocBlockUpdater extends NodeVisitorAbstract
             if (AstUtils::classOrInterfaceExistsNoAutoload($fqcn)) {
                 continue;
             }
-            $renamed = $this->findRenamedClass($fqcn, $analyzedThrowsFqcns);
+            $renamed = self::findRenamedClass($fqcn, $analyzedThrowsFqcns);
             if ($renamed === null) {
                 $unknownThrows[] = $fqcn;
                 $this->warnings[] = "Warning: cannot find \\{$fqcn}, which {$nodeKey} documents to throw";
@@ -398,7 +398,7 @@ class DocBlockUpdater extends NodeVisitorAbstract
      *
      * @param list<string> $thrown
      */
-    private function findRenamedClass(string $fqcn, array $thrown): ?string
+    public static function findRenamedClass(string $fqcn, array $thrown): ?string
     {
         $shortName  = self::getShortName($fqcn);
         $candidates = array_values(array_filter(

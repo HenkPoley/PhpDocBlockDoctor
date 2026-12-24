@@ -160,6 +160,12 @@ class Application
                 continue;
             }
 
+            if ($arg === '--throws=all' || $arg === '--throws=direct') {
+                $opt->onlyDirectThrows = $arg === '--throws=direct';
+
+                continue;
+            }
+
             if ($arg === '--vendor-throws=all' || $arg === '--vendor-throws=documented') {
                 $opt->deepVendorThrows = $arg === '--vendor-throws=all';
 
@@ -470,7 +476,8 @@ class Application
 
         $resolver = new ThrowsResolver($astUtils, $nodeFinder, $this->getShallowDir($opt), !$opt->includeUnknownData, $vendorDir);
         foreach ($resolver->resolve($funcKeys, $opt->traceOrigins || $opt->traceCallSites) as $funcKey => $resolved) {
-            GlobalCache::setResolvedThrowsForKey($funcKey, $resolved['throws']);
+            $throws = $opt->onlyDirectThrows ? $this->withoutCallees($funcKey, $resolved['throws'], $resolved['direct']) : $resolved['throws'];
+            GlobalCache::setResolvedThrowsForKey($funcKey, $throws);
             GlobalCache::setThrowOriginsForKey($funcKey, $resolved['origins'] + GlobalCache::getThrowOriginsForKey($funcKey));
         }
 
@@ -478,6 +485,26 @@ class Application
             $this->reportUnknownData($resolver->getUnknownData(), $opt->verbose);
             echo "Global Throws Resolution Complete.\n";
         }
+    }
+
+    /**
+     * Leave out what only the called functions throw, unless it is documented already.
+     *
+     * @param list<string> $throws
+     * @param list<string> $direct
+     * @return list<string>
+     */
+    private function withoutCallees(string $funcKey, array $throws, array $direct): array
+    {
+        $kept     = $direct;
+        $existing = array_values(array_filter($throws, static fn(string $fqcn): bool => AstUtils::classOrInterfaceExistsNoAutoload($fqcn)));
+        foreach (GlobalCache::getAnnotatedThrowsForKey($funcKey) as $annotated) {
+            // Also when it has moved to another namespace
+            $renamed = in_array($annotated, $existing, true) ? null : DocBlockUpdater::findRenamedClass($annotated, $existing);
+            $kept[]  = $renamed ?? $annotated;
+        }
+
+        return array_values(array_intersect($throws, $kept));
     }
 
     /**
@@ -910,6 +937,9 @@ Options:
   --trace-throw-origins     Replace @throws descriptions with origin locations and call chain
   --trace-throw-call-sites  Replace @throws descriptions with call site line numbers
   --ignore-annotated-throws Ignore existing @throws annotations when analyzing
+  --throws=all              Include what the called functions throw (default)
+  --throws=direct           Only add what a function throws itself, or a function of PHP
+                            that it calls
   --vendor-throws=all       Include everything thrown deep inside of vendor/ (default)
   --vendor-throws=documented Only include what the called vendor function itself documents
                             or throws, for less detail and memory use
