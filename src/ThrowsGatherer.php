@@ -144,7 +144,7 @@ class ThrowsGatherer extends NodeVisitorAbstract
 
         $docComment = $node->getDocComment();
         if ($docComment instanceof \PhpParser\Comment\Doc) {
-            foreach ($this->parseThrowsTags($docComment->getText()) as $tag) {
+            foreach (self::parseThrowsTags($docComment->getText()) as $tag) {
                 foreach (explode('|', $tag['types']) as $exceptionName) {
                     $fqcn = $this->astUtils->resolveStringToFqcn($exceptionName, $this->currentNamespace, $this->useMap);
                     if ($fqcn === '') {
@@ -215,7 +215,7 @@ class ThrowsGatherer extends NodeVisitorAbstract
      *
      * @return list<array{types: string, description: string}>
      */
-    private function parseThrowsTags(string $docText): array
+    public static function parseThrowsTags(string $docText): array
     {
         $tags = [];
         $current = null;

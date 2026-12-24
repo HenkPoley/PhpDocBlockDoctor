@@ -74,6 +74,8 @@ Exits with status 2 when given an unknown option, or a path that does not exist.
 
 Thrown exceptions and `@throws` annotations bubble up along the call chain. It tracks direct function calls, function calls from object variables, and class instantiation. It sorts the exceptions, and de-duplicates them. Exception classes that do not exist, do not propagate along the call chain.
 
+A DocBlock that already lists exactly the right exceptions is left as it is, whatever the order, layout, or notation of the class names. Except with the `--trace-…` options, since these replace the descriptions.
+
 It cannot track runtime dynamically attached class functions. To compensate it normally believes any `@throws` that are already annotated. Sadly the `@method` annotation for "Laravel Facade"-like cannot specify thrown exceptions, it is not in the spec, so good luck. With the `--ignore-annotated-throws` option you can disable this behaviour and clean out stale annotations.
 
 Exceptions are never combined into their parent class. If a function may throw both `\Exception` and something that extends it, both are listed. And after `catch (\Throwable $e) { report($e); throw $e; }` you still get the specific exceptions from within the `try`.

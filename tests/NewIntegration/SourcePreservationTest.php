@@ -66,16 +66,16 @@ class SourcePreservationTest extends TestCase
                 "<?php\nclass A {\n    const X = \"a\rb\";\n    /**\n     * @throws \\RuntimeException\n     */\n    public function foo() $body\n}\n",
             ],
             'multi-line description' => [
-                "<?php\n/**\n * Doc.\n *\n * @throws \\RuntimeException first\n *     second\n * @return int\n */\nfunction foo() $body\n",
-                "<?php\n/**\n * Doc.\n *\n * @return int\n *\n * @throws \\RuntimeException first\n *     second\n */\nfunction foo() $body\n",
+                "<?php\n/**\n * Doc.\n *\n * @throws \\LogicException first\n *     second\n * @return int\n */\nfunction foo() $body\n",
+                "<?php\n/**\n * Doc.\n *\n * @return int\n *\n * @throws \\LogicException first\n *     second\n * @throws \\RuntimeException\n */\nfunction foo() $body\n",
             ],
             'multi-line description ending on the closing line' => [
                 "<?php\n/**\n * @throws \\LogicException first\n *     second */\nfunction foo() $body\n",
                 "<?php\n/**\n * @throws \\LogicException first\n *     second\n * @throws \\RuntimeException\n */\nfunction foo() $body\n",
             ],
             'union of exceptions' => [
-                "<?php\n/**\n * @throws \\LogicException|\\RuntimeException Why.\n */\nfunction foo() {}\n",
-                "<?php\n/**\n * @throws \\LogicException Why.\n * @throws \\RuntimeException Why.\n */\nfunction foo() {}\n",
+                "<?php\n/**\n * @throws \\LogicException|\\DomainException Why.\n */\nfunction foo() $body\n",
+                "<?php\n/**\n * @throws \\DomainException Why.\n * @throws \\LogicException Why.\n * @throws \\RuntimeException\n */\nfunction foo() $body\n",
             ],
             'group use with comments' => [
                 "<?php\r\n// Before\r\nuse Foo\\{Bar}; // After\r\nuse Foo\\{function f};\r\n",
@@ -110,6 +110,36 @@ class SourcePreservationTest extends TestCase
 
         $this->runDoctor($options);
         $this->assertSame($expected, file_get_contents($this->file), 'Second run changed the file again');
+    }
+
+    /**
+     * @return array<string, array{0: string, 1?: list<string>}>
+     */
+    public static function completeProvider(): array
+    {
+        $body = "{ if (rand()) { throw new \\RuntimeException('x'); } throw new \\LogicException('y'); }";
+
+        return [
+            'other order' => ["<?php\n/**\n * @throws \\RuntimeException B.\n * @throws \\LogicException A.\n */\nfunction foo() $body\n"],
+            'no empty line before, tag after' => ["<?php\n/**\n * Doc.\n * @throws \\LogicException\n * @throws \\RuntimeException\n * @return int\n */\nfunction foo() $body\n"],
+            'union' => ["<?php\n/** @throws \\RuntimeException|\\LogicException Why. */\nfunction foo() $body\n"],
+            'short names' => ["<?php\nnamespace A;\nuse RuntimeException;\nuse LogicException as Mistake;\n/**\n * @throws RuntimeException\n * @throws Mistake\n */\nfunction foo() $body\n"],
+            'same exception twice' => ["<?php\n/**\n * @throws \\LogicException One.\n * @throws \\RuntimeException\n * @throws \\LogicException Two.\n */\nfunction foo() $body\n"],
+            'annotations ignored' => ["<?php\n/**\n * @throws \\RuntimeException B.\n * @throws \\LogicException A.\n */\nfunction foo() $body\n", ['--ignore-annotated-throws']],
+            'nothing thrown' => ["<?php\n/**\n * Doc.\n *\n *\n * @return void\n *\n */\nfunction foo() {}\n"],
+        ];
+    }
+
+    /**
+     * @param list<string> $options
+     */
+    #[DataProvider('completeProvider')]
+    public function testLeavesDocBlockAloneThatIsComplete(string $source, array $options = []): void
+    {
+        file_put_contents($this->file, $source);
+
+        $this->runDoctor($options);
+        $this->assertSame($source, file_get_contents($this->file));
     }
 
     /**

@@ -191,6 +191,11 @@ class DocBlockUpdater extends NodeVisitorAbstract
         $analyzedThrowsFqcns = array_merge($analyzedThrowsFqcns, $unknownThrows);
         sort($analyzedThrowsFqcns);
 
+        // Do not bother the user with a different order or layout only
+        if (!$this->traceOrigins && !$this->traceCallSites && $analyzedThrowsFqcns === $this->getDocumentedThrows($docCommentNode)) {
+            return null;
+        }
+
         /** @var list<string> $newDocBlockContentLines */
         $newDocBlockContentLines = [];
         $hasAnyContentForNewDocBlock = false;
@@ -390,6 +395,29 @@ class DocBlockUpdater extends NodeVisitorAbstract
         }
 
         return null;
+    }
+
+    /**
+     * What the DocBlock lists now, also when existing annotations are ignored for the analysis.
+     *
+     * @return list<string> Sorted
+     */
+    private function getDocumentedThrows(?\PhpParser\Comment\Doc $docComment): array
+    {
+        $useMap     = GlobalCache::getFileUseMap($this->currentFilePath);
+        $documented = [];
+        foreach (ThrowsGatherer::parseThrowsTags($docComment === null ? '' : $docComment->getText()) as $tag) {
+            foreach (explode('|', $tag['types']) as $name) {
+                $fqcn = $this->astUtils->resolveStringToFqcn($name, $this->currentNamespace, $useMap);
+                if ($fqcn !== '') {
+                    $documented[] = $fqcn;
+                }
+            }
+        }
+        $documented = array_values(array_unique($documented));
+        sort($documented);
+
+        return $documented;
     }
 
     /**
