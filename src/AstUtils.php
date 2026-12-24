@@ -69,7 +69,7 @@ class AstUtils
      * @throws \InvalidArgumentException
      * @throws \LogicException
      */
-    private function findPriorAssignment(string $varName, Node $callNode, Node\FunctionLike $func): ?Node\Expr
+    public function findPriorAssignment(string $varName, Node $callNode, Node\FunctionLike $func): ?Node\Expr
     {
         $assignments = $this->getAssignmentsForFunction($func)[$varName] ?? [];
         $callPos = $callNode->getStartFilePos();
