@@ -877,7 +877,11 @@ class AstUtils
                             || $s instanceof Node\Expr\Throw_
                             || ($s instanceof Node\Stmt\Expression && $s->expr instanceof Node\Expr\Throw_)
                         ) {
-                            return true;
+                            // Unless something may `goto` a label that comes after it
+                            $following = array_slice($stmts, $i + 1, $idx - $i);
+                            if ((new NodeFinder())->findFirstInstanceOf($following, Node\Stmt\Label::class) === null) {
+                                return true;
+                            }
                         }
                     }
                 }
@@ -886,6 +890,34 @@ class AstUtils
         }
 
         return false;
+    }
+
+    /**
+     * The arguments of a call. Null if it is not really a call, but creates a closure instead: `foo(...)` or `foo(?, 1)`.
+     *
+     * @return list<Node\Arg>|null
+     */
+    public static function getArguments(Node\Expr\CallLike $call): ?array
+    {
+        $arguments = [];
+        foreach ($call->getRawArgs() as $argument) {
+            if (!$argument instanceof Node\Arg) {
+                return null;
+            }
+            $arguments[] = $argument;
+        }
+
+        return $arguments;
+    }
+
+    /**
+     * The value of the first argument, if it is certain what that is.
+     */
+    public static function getFirstArgument(Node\Expr\CallLike $call): ?Node\Expr
+    {
+        $argument = self::getArguments($call)[0] ?? null;
+
+        return $argument === null || $argument->unpack ? null : $argument->value;
     }
 
     /**
