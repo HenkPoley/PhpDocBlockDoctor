@@ -771,23 +771,12 @@ class AstUtils
                             $useMap,
                             false
                         );
-                        if ($thrownFqcn === $caughtTypeFqcn) {
-                            return true;
-                        }
-                        if (class_exists($thrownFqcn, false) && class_exists($caughtTypeFqcn, false)) {
-                            if (is_subclass_of($thrownFqcn, $caughtTypeFqcn)) {
-                                return true;
+                        if ($this->isCaughtByType($thrownFqcn, $caughtTypeFqcn)) {
+                            if ($this->isRethrown($catchClause)) {
+                                // Passes through as is, though an outer try may still catch it
+                                break 2;
                             }
-                        } elseif ($this->isSubclassUsingCache($thrownFqcn, $caughtTypeFqcn)) {
-                            return true;
-                        } elseif (
-                            self::classOrInterfaceExistsNoAutoload($thrownFqcn) &&
-                            self::classOrInterfaceExistsNoAutoload($caughtTypeFqcn) &&
-                            !self::classFileIsInVendor($thrownFqcn) &&
-                            !self::classFileIsInVendor($caughtTypeFqcn) &&
-                            (class_exists($caughtTypeFqcn) || interface_exists($caughtTypeFqcn)) && is_a($thrownFqcn, $caughtTypeFqcn, true)
-                        ) {
-                            // Use autoload to inspect class hierarchy for non-vendor classes
+
                             return true;
                         }
                     }
@@ -813,6 +802,47 @@ class AstUtils
         }
 
         return false;
+    }
+
+    private function isCaughtByType(string $thrownFqcn, string $caughtTypeFqcn): bool
+    {
+        if ($thrownFqcn === $caughtTypeFqcn) {
+            return true;
+        }
+        if (class_exists($thrownFqcn, false) && class_exists($caughtTypeFqcn, false)) {
+            return is_subclass_of($thrownFqcn, $caughtTypeFqcn);
+        }
+
+        return $this->isSubclassUsingCache($thrownFqcn, $caughtTypeFqcn)
+            // Use autoload to inspect class hierarchy for non-vendor classes
+            || (self::classOrInterfaceExistsNoAutoload($thrownFqcn)
+                && self::classOrInterfaceExistsNoAutoload($caughtTypeFqcn)
+                && !self::classFileIsInVendor($thrownFqcn)
+                && !self::classFileIsInVendor($caughtTypeFqcn)
+                && (class_exists($caughtTypeFqcn) || interface_exists($caughtTypeFqcn))
+                && is_a($thrownFqcn, $caughtTypeFqcn, true));
+    }
+
+    /**
+     * Whether a catch block may do `throw $e` with the exception it caught, e.g. after
+     * logging it. Then the specific exception still gets out, not just the caught type.
+     *
+     * Not when it checks for `instanceof`; ThrowsGatherer determines what that lets through.
+     *
+     * @throws \LogicException
+     */
+    private function isRethrown(Node\Stmt\Catch_ $catch): bool
+    {
+        if (!$catch->var instanceof Variable) {
+            return false;
+        }
+        $name   = $catch->var->name;
+        $finder = new NodeFinder();
+
+        return $finder->findFirstInstanceOf($catch->stmts, Node\Expr\Instanceof_::class) === null
+            && $finder->findFirst($catch->stmts, static fn(Node $node): bool => $node instanceof Node\Expr\Throw_
+                && $node->expr instanceof Variable
+                && $node->expr->name === $name) !== null;
     }
 
     /**

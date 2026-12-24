@@ -70,6 +70,8 @@ Thrown exceptions and `@throws` annotations bubble up along the call chain. It t
 
 It cannot track runtime dynamically attached class functions. To compensate it normally believes any `@throws` that are already annotated. Sadly the `@method` annotation for "Laravel Facade"-like cannot specify thrown exceptions, it is not in the spec, so good luck. With the `--ignore-annotated-throws` option you can disable this behaviour and clean out stale annotations.
 
+Exceptions are never combined into their parent class. If a function may throw both `\Exception` and something that extends it, both are listed. And after `catch (\Throwable $e) { report($e); throw $e; }` you still get the specific exceptions from within the `try`.
+
 ## Dependencies
 
 Uses `nikic/php-parser` AST parser for PHP.
