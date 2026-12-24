@@ -15,6 +15,10 @@ class PhpParserAstParser implements AstParser
 {
     private Parser $parser;
 
+    /**
+     * @throws \InvalidArgumentException
+     * @throws \PhpParser\Error
+     */
     public function __construct()
     {
         $this->parser = (new ParserFactory())->createForVersion(PhpVersion::getNewestSupported());
@@ -24,7 +28,9 @@ class PhpParserAstParser implements AstParser
      * @return Node[]|null
      *
      * @throws \LogicException
+     * @throws \PhpParser\Error
      * @throws \RangeException
+     * @throws \TypeError
      */
     public function parse(string $code): ?array
     {

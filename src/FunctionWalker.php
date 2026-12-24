@@ -48,6 +48,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function getReachable(): array
     {
@@ -61,6 +62,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function getReturnType(): array
     {
@@ -79,6 +81,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function walk(array $stmts, ?array $facts): bool
     {
@@ -99,6 +102,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function walkUnlikely(array $stmts, ?array $facts): void
     {
@@ -113,6 +117,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function visitUnless(bool $isRuledOut, bool $isCertain, ?Node $node, ?array $facts): void
     {
@@ -130,6 +135,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function walkStatement(Node\Stmt $stmt, ?array &$facts): bool
     {
@@ -231,6 +237,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function visitChildren(Node $node, ?array $facts): void
     {
@@ -261,6 +268,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function visit(?Node $node, ?array $facts): void
     {
@@ -320,6 +328,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function visitMatch(Expr\Match_ $match, ?array $facts): void
     {
@@ -374,6 +383,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function getCapturedFacts(Expr $closure, ?array $facts): ?array
     {
@@ -418,6 +428,7 @@ final class FunctionWalker
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function decide(Expr $condition, ?array $facts): array
     {

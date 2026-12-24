@@ -16,6 +16,9 @@ class UseStatementSimplifierSurgical extends NodeVisitorAbstract
 
     private \PhpParser\PrettyPrinter\Standard $printer;
 
+    /**
+     * @throws \LogicException
+     */
     public function __construct()
     {
         $this->printer = new PrettyPrinter\Standard();

@@ -174,6 +174,7 @@ final class PhpThrows
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function getThrown(Expr\CallLike $call, Scope $scope, ?array $facts, bool $trustsArguments): array
     {
@@ -225,6 +226,7 @@ final class PhpThrows
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function getKeys(Expr\CallLike $call, Scope $scope, ?array $facts): array
     {
@@ -265,6 +267,7 @@ final class PhpThrows
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function isPossible(string $key, string $exception, Expr\CallLike $call, Scope $scope, ?array $facts): bool
     {
@@ -338,6 +341,7 @@ final class PhpThrows
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function mayThrowOnError($flags, Scope $scope, ?array $facts): bool
     {
@@ -360,6 +364,7 @@ final class PhpThrows
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function isFine(Expr $value, Scope $scope, ?array $facts): bool
     {

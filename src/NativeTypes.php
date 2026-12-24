@@ -33,6 +33,7 @@ final class NativeTypes
      * @return list<string>|null
      *
      * @throws \InvalidArgumentException
+     * @throws \ReflectionException
      */
     public function getMethodType(string $class, string $method): ?array
     {

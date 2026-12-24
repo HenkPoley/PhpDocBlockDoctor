@@ -39,6 +39,7 @@ final class ReachabilityAnalyzer
     /**
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function __construct(CallResolver $callResolver, TypeFacts $typeFacts, AstUtils $astUtils, NodeFinder $nodeFinder)
     {
@@ -62,6 +63,7 @@ final class ReachabilityAnalyzer
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function analyze(Scope $scope): array
     {
@@ -85,6 +87,7 @@ final class ReachabilityAnalyzer
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function bindArguments(string $funcKey, Node\FunctionLike $callee, ?Expr $call, ?Scope $caller, ?array $callerFacts): array
     {
@@ -107,6 +110,7 @@ final class ReachabilityAnalyzer
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function passArguments(Scope $interface, string $funcKey, Node\FunctionLike $implementation): array
     {
@@ -132,6 +136,7 @@ final class ReachabilityAnalyzer
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function bind(string $funcKey, Node\FunctionLike $callee, callable $getArgument): array
     {
@@ -211,6 +216,7 @@ final class ReachabilityAnalyzer
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function getType(Scope $scope, Expr $expr, ?array $facts): ?array
     {
@@ -241,6 +247,7 @@ final class ReachabilityAnalyzer
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function inferReturnType(Scope $scope): array
     {

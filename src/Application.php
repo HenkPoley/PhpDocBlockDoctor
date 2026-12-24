@@ -20,6 +20,10 @@ class Application
 
     private AstParser $astParser;
 
+    /**
+     * @throws \InvalidArgumentException
+     * @throws \PhpParser\Error
+     */
     public function __construct(?FileSystem $fileSystem = null, ?AstParser $astParser = null)
     {
         $this->fileSystem = $fileSystem ?? new NativeFileSystem();
@@ -32,7 +36,9 @@ class Application
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \RangeException
+     * @throws \ReflectionException
      * @throws \RuntimeException
+     * @throws \TypeError
      */
     public function run(array $argv): int
     {
@@ -365,6 +371,7 @@ class Application
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \RangeException
+     * @throws \TypeError
      */
     private function processFilesPass1(array $phpFilePaths, NodeFinder $nodeFinder, AstUtils $astUtils, ApplicationOptions $opt): array
     {
@@ -438,6 +445,7 @@ class Application
     /**
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function resolveThrowsGlobally(NodeFinder $nodeFinder, AstUtils $astUtils, ApplicationOptions $opt): void
     {
@@ -540,6 +548,7 @@ class Application
      *
      * @throws \LogicException
      * @throws \RangeException
+     * @throws \TypeError
      */
     private function updateFiles(array $phpFilePaths, AstUtils $astUtils, ApplicationOptions $opt): array
     {
@@ -731,6 +740,7 @@ class Application
      *
      * @throws \LogicException
      * @throws \RangeException
+     * @throws \TypeError
      */
     private function buildLineShiftMap(array $phpFilePaths, AstUtils $astUtils, bool $traceOrigins, bool $traceCallSites, bool $simplifyUseStatements, bool $quiet): array
     {

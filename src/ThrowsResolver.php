@@ -104,6 +104,7 @@ final class ThrowsResolver
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function __construct(AstUtils $astUtils, NodeFinder $nodeFinder, $shallowDir, bool $ignoreUnknownData = false, $vendorDir = false)
     {
@@ -125,6 +126,7 @@ final class ThrowsResolver
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function resolve(array $funcKeys, bool $withOrigins): array
     {
@@ -206,6 +208,7 @@ final class ThrowsResolver
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function getGeneralScopeId(string $funcKey): ?int
     {
@@ -219,6 +222,7 @@ final class ThrowsResolver
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function getScopeId(string $funcKey, ?string $thisClass, array $facts): ?int
     {
@@ -250,6 +254,7 @@ final class ThrowsResolver
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function explore(int $id): void
     {
@@ -329,6 +334,7 @@ final class ThrowsResolver
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function getCalleeScopeId(string $funcKey, Node\FunctionLike $callee, ?string $class, Expr $call, Scope $caller, ?array $facts, ?string $event): ?int
     {
@@ -471,6 +477,7 @@ final class ThrowsResolver
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function propagate(): array
     {
@@ -538,6 +545,7 @@ final class ThrowsResolver
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function getGroups(): array
     {

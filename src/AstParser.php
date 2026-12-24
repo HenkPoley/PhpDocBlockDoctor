@@ -13,7 +13,9 @@ interface AstParser
      * @return Node[]|null
      *
      * @throws \LogicException
+     * @throws \PhpParser\Error
      * @throws \RangeException
+     * @throws \TypeError
      */
     public function parse(string $code): ?array;
 

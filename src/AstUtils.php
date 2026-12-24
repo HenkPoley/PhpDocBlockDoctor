@@ -741,6 +741,8 @@ class AstUtils
      * @param Node   $boundaryNode     Typically the enclosing function or method node
      * @param string|null $currentNamespace Namespace of the starting node
      * @param array<string, string> $useMap Use statements in effect for the file
+     *
+     * @throws \LogicException
      */
     public function isExceptionCaught(
         Node    $node,
@@ -850,6 +852,8 @@ class AstUtils
      *
      * @param \PhpParser\Node $node        The node to check reachability for
      * @param \PhpParser\Node $boundary    Typically a function or method node
+     *
+     * @throws \LogicException
      */
     public function isNodeAfterExecutionEndingStmt(Node $node, Node $boundary): bool
     {

@@ -63,6 +63,7 @@ final class TypeInference
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function narrow(Scope $scope, Expr $condition, bool $outcome, ?array $facts): ?array
     {
@@ -168,6 +169,7 @@ final class TypeInference
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function decide(Scope $scope, Expr $condition, ?array $facts): array
     {
@@ -185,6 +187,7 @@ final class TypeInference
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function getArgumentType(Scope $scope, Expr $expr, ?array $facts): array
     {
@@ -210,6 +213,7 @@ final class TypeInference
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function evaluate(Scope $scope, Expr $condition, ?array $facts, int $depth = 0): ?bool
     {
@@ -276,6 +280,7 @@ final class TypeInference
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     public function getType(Scope $scope, Expr $expr, ?array $facts, int $depth = 0): ?array
     {
@@ -429,6 +434,7 @@ final class TypeInference
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function narrowSafely(Scope $scope, Expr $condition, bool $outcome, ?array $facts): ?array
     {
@@ -445,6 +451,7 @@ final class TypeInference
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function getMatchType(Scope $scope, Expr\Match_ $match, ?array $facts, int $depth): ?array
     {
@@ -485,6 +492,7 @@ final class TypeInference
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function getVariableType(Scope $scope, string $name, Expr\Variable $variable, ?array $facts, int $depth): ?array
     {
@@ -559,6 +567,7 @@ final class TypeInference
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \ReflectionException
      */
     private function getReturnType(Scope $scope, Expr $call, ?array $facts, int $depth): ?array
     {
@@ -638,6 +647,7 @@ final class TypeInference
      * @return list<string>|null
      *
      * @throws \InvalidArgumentException
+     * @throws \ReflectionException
      */
     private function getUnresolvedReturnType(?array $receiver, string $method): ?array
     {
