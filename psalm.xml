@@ -20,4 +20,21 @@
             <directory name="vendor"/>
         </ignoreFiles>
     </projectFiles>
+    <issueHandlers>
+        <!-- Composer decides where these are -->
+        <UnresolvableInclude>
+            <errorLevel type="suppress">
+                <file name="bin/doc-block-doctor"/>
+            </errorLevel>
+        </UnresolvableInclude>
+        <!-- Needs PHP 8.3 -->
+        <MissingOverrideAttribute errorLevel="suppress"/>
+        <!-- Others may have extended these by now -->
+        <ClassMustBeFinal errorLevel="suppress"/>
+        <!-- The output goes to a terminal, and modifying the given files is the whole point -->
+        <TaintedHtml errorLevel="suppress"/>
+        <TaintedTextWithQuotes errorLevel="suppress"/>
+        <TaintedFile errorLevel="suppress"/>
+        <TaintedSSRF errorLevel="suppress"/>
+    </issueHandlers>
 </psalm>

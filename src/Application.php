@@ -230,7 +230,7 @@ class Application
                 $readDirs[] = $rootDir;
             }
         } else {
-            $readDirs = array_map(function (string $d) use ($rootDir): string {
+            $readDirs = array_map(static function (string $d) use ($rootDir): string {
                 if (strncmp($d, DIRECTORY_SEPARATOR, strlen(DIRECTORY_SEPARATOR)) !== 0 && !preg_match('/^[A-Za-z]:\\\\/', $d)) {
                     return $rootDir . DIRECTORY_SEPARATOR . $d;
                 }
@@ -334,8 +334,8 @@ class Application
                             $dir,
                             RecursiveDirectoryIterator::SKIP_DOTS | RecursiveDirectoryIterator::FOLLOW_SYMLINKS
                         ),
-                        function ($file, $key, \RecursiveDirectoryIterator $iterator): bool {
-                            $fileInfo = $file instanceof \SplFileInfo ? $file : new \SplFileInfo((string)$file);
+                        static function ($file, $key, \RecursiveDirectoryIterator $iterator): bool {
+                            $fileInfo = $file instanceof \SplFileInfo ? $file : new \SplFileInfo($file);
                             $filename = $fileInfo->getFilename();
                             if ($iterator->hasChildren()) {
                                 return !in_array($filename, ['.git', 'node_modules', '.history', 'cache'], true);
@@ -658,7 +658,7 @@ class Application
                     if ($useSimplifierSurgical->pendingPatches !== []) {
                         $newCode = $codeAtStart;
                         $patches = $useSimplifierSurgical->pendingPatches;
-                        usort($patches, fn(array $a, array $b): int => $b['startPos'] <=> $a['startPos']);
+                        usort($patches, static fn(array $a, array $b): int => $b['startPos'] <=> $a['startPos']);
 
                         foreach ($patches as $patch) {
                             $newCode = substr_replace(
@@ -790,7 +790,7 @@ class Application
 
                 $newCode = $currentCode;
                 $patches = $useSimplifierSurgical->pendingPatches;
-                usort($patches, fn(array $a, array $b): int => $b['startPos'] <=> $a['startPos']);
+                usort($patches, static fn(array $a, array $b): int => $b['startPos'] <=> $a['startPos']);
                 foreach ($patches as $patch) {
                     $newCode = substr_replace(
                         $newCode,
@@ -867,7 +867,7 @@ class Application
             }
         }
 
-        usort($shifts, fn(array $a, array $b): int => $a['line'] <=> $b['line']);
+        usort($shifts, static fn(array $a, array $b): int => $a['line'] <=> $b['line']);
 
         return $shifts;
     }

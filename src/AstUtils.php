@@ -10,7 +10,6 @@ use PhpParser\Node\Name;
 use PhpParser\Node\NullableType;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt\Class_;
-use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Expr\Assign;
@@ -49,8 +48,9 @@ class AstUtils
                 $finder = new NodeFinder();
                 $assigns = $finder->findInstanceOf($stmts, Assign::class);
                 foreach ($assigns as $assign) {
-                    if ($assign->var instanceof Variable && is_string($assign->var->name)) {
-                        $map[$assign->var->name][] = [
+                    $name = $assign->var instanceof Variable ? $assign->var->name : null;
+                    if (is_string($name)) {
+                        $map[$name][] = [
                             'pos'  => $assign->getStartFilePos(),
                             'expr' => $assign->expr,
                         ];
@@ -862,10 +862,8 @@ class AstUtils
             /** @var Node|null $parent */
             $parent = $current->getAttribute('parent');
             if ($parent instanceof Node && property_exists($parent, 'stmts')) {
-                /** @var object{stmts:mixed} $parentObj */
-                $parentObj = $parent;
                 /** @var mixed $stmtsProp */
-                $stmtsProp = $parentObj->stmts;
+                $stmtsProp = get_object_vars($parent)['stmts'] ?? null;
                 if (is_array($stmtsProp)) {
                     /** @var list<Node> $stmts */
                     $stmts = $stmtsProp;
@@ -1030,7 +1028,8 @@ class AstUtils
         array $callerUseMap
     ): ?string {
         $parent = $callerFuncOrMethodNode;
-        while ($parent instanceof Node && !$parent instanceof Class_ && !$parent instanceof Node\Stmt\Trait_) {
+        while (!$parent instanceof Class_ && !$parent instanceof Node\Stmt\Trait_) {
+            /** @var mixed $nextParent */
             $nextParent = $parent->getAttribute('parent');
             if (!$nextParent instanceof Node) {
                 break;

@@ -1,0 +1,61 @@
+#:schema vendor/carthage-software/mago/schema.json
+version = "1"
+# The lowest that Mago supports, the code itself has to work on PHP 7.4
+php-version = "8.0"
+
+[source]
+paths = ["src"]
+includes = ["vendor"]
+
+[analyzer]
+# This is what the tool itself is about, so an independent opinion is welcome.
+# Try find-overly-wide-throw-types as well, but that trusts vendor/ to document its exceptions.
+check-throws = true
+# Only used for functions and classes that were checked to exist
+unchecked-exceptions = ["ReflectionException"]
+ignore = [
+    # Attributed to the function that creates the closure
+    { code = "unhandled-thrown-type", pattern = "closure:" },
+    # Mago forgets about `$call->name instanceof Identifier`, when $call can be of several classes
+    { code = "non-existent-method", pattern = "`to(Lower)?String` does not exist on type `PhpParser" },
+    # A negative length is valid
+    { code = "possibly-invalid-argument", pattern = "`substr_replace`" },
+    # The names come from getSubNodeNames()
+    "string-member-selector",
+    # That is how preg_match() works
+    "reference-to-undefined-variable",
+    # Other tools expect just one
+    "missing-template-parameter",
+    # PHP turns numeric keys into integers
+    { code = "redundant-cast", in = "src/VariableUsage.php" },
+    # Psalm checks for this too, and does recognize the annotations
+    "mixed-assignment",
+]
+
+[linter.rules]
+# These need PHP 8
+literal-named-argument = { enabled = false }
+str-contains = { enabled = false }
+str-starts-with = { enabled = false }
+# By design: this is one big analysis, that has to deal with every kind of syntax
+cyclomatic-complexity = { enabled = false }
+excessive-method-length = { enabled = false }
+excessive-nesting = { enabled = false }
+excessive-parameter-list = { enabled = false }
+kan-defect = { enabled = false }
+too-many-methods = { enabled = false }
+too-many-properties = { enabled = false }
+# Unreadable files and reflection of unknown classes are dealt with
+no-empty-catch-clause = { enabled = false }
+no-error-control-operator = { enabled = false }
+# Matters of taste
+braced-string-interpolation = { enabled = false }
+inline-variable-return = { enabled = false }
+no-multi-assignments = { enabled = false }
+halstead = { enabled = false }
+no-boolean-flag-parameter = { enabled = false }
+no-else-clause = { enabled = false }
+no-isset = { enabled = false }
+no-nested-ternary = { enabled = false }
+no-shorthand-ternary = { enabled = false }
+prefer-early-continue = { enabled = false }

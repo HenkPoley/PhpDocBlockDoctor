@@ -80,7 +80,7 @@ class DocBlockUpdater extends NodeVisitorAbstract
                 }
             }
         }
-        if (!$hasMeaningfulContent && array_filter($actualContent, fn($l): bool => trim($l) !== '') === []) {
+        if (!$hasMeaningfulContent && array_filter($actualContent, static fn($l): bool => trim($l) !== '') === []) {
             return null;
         }
 
@@ -270,7 +270,7 @@ class DocBlockUpdater extends NodeVisitorAbstract
                             $ch = $m[1] . ' <- ' . $m[2];
                         }
                         $parts = explode(' <- ', $ch);
-                        $first = $parts[0] ?? '';
+                        $first = $parts[0];
                         if (preg_match('/^(.*?):(\d+)$/', $first, $m2)) {
                             $path = $m2[1];
                             $line = (int) $m2[2];
@@ -328,7 +328,7 @@ class DocBlockUpdater extends NodeVisitorAbstract
             $patchType = '';
             $patchStart = 0;
             $patchEnd = 0;
-            if ($finalNormalizedNewDocText === null && $originalNormalizedDocText !== null && $docCommentNode instanceof \PhpParser\Comment\Doc) {
+            if ($finalNormalizedNewDocText === null && $docCommentNode instanceof \PhpParser\Comment\Doc) {
                 $patchType = 'remove';
                 $patchStart = $docCommentNode->getStartFilePos();
                 $patchEnd = $docCommentNode->getEndFilePos();

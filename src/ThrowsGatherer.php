@@ -59,7 +59,7 @@ class ThrowsGatherer extends NodeVisitorAbstract
         }
         \HenkPoley\DocBlockDoctor\GlobalCache::setFileNamespace($this->filePath, $this->currentNamespace);
 
-        foreach ($this->nodeFinder->find($nodes, fn(Node $n): bool => $n instanceof Node\Stmt\Use_ || $n instanceof Node\Stmt\GroupUse) as $useNode) {
+        foreach ($this->nodeFinder->find($nodes, static fn(Node $n): bool => $n instanceof Node\Stmt\Use_ || $n instanceof Node\Stmt\GroupUse) as $useNode) {
             if ($useNode instanceof Node\Stmt\Use_) {
                 if (in_array($useNode->type, [Node\Stmt\Use_::TYPE_FUNCTION, Node\Stmt\Use_::TYPE_CONSTANT], true)) {
                     continue;
@@ -313,7 +313,7 @@ class ThrowsGatherer extends NodeVisitorAbstract
                     $varName = $newExpr->class->name;
                     if (is_string($varName)) {
                         $classFqcn = $this->findClassStringAssignment(
-                            $funcOrMethodNode->stmts,
+                            $funcOrMethodNode->getStmts() ?? [],
                             $newExpr,
                             $varName
                         );
@@ -354,7 +354,7 @@ class ThrowsGatherer extends NodeVisitorAbstract
                         }
                         $instanceofTypes = $this->getInstanceofTypesBeforeThrow($catchNode->stmts, $throwExpr, $varName);
                     } else {
-                        $instanceofTypes = $this->getInstanceofTypesBeforeThrow($funcOrMethodNode->stmts, $throwExpr, $varName);
+                        $instanceofTypes = $this->getInstanceofTypesBeforeThrow($funcOrMethodNode->getStmts() ?? [], $throwExpr, $varName);
                     }
                     foreach ($instanceofTypes as $fq) {
                         if (!$this->astUtils->isExceptionCaught($throwExpr, $fq, $funcOrMethodNode, $this->currentNamespace, $this->useMap)) {
@@ -414,11 +414,12 @@ class ThrowsGatherer extends NodeVisitorAbstract
         $types = [];
         foreach ($matches as $ins) {
             /** @var Node\Expr\Instanceof_ $ins */
-            if ($ins->class instanceof Node\Name) {
+            $class = $ins->class;
+            if ($class instanceof Node\Name) {
                 if ($this->instanceofHasInterveningThrow($ins, $varName)) {
                     continue;
                 }
-                $types[] = $this->astUtils->resolveNameNodeToFqcn($ins->class, $this->currentNamespace, $this->useMap, false);
+                $types[] = $this->astUtils->resolveNameNodeToFqcn($class, $this->currentNamespace, $this->useMap, false);
             }
         }
 

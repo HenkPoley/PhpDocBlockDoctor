@@ -1,0 +1,13 @@
+parameters:
+    level: 8
+    paths:
+        - src
+    phpVersion:
+        min: 70400
+        max: 80600
+    treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        # The parent class does not tell either
+        - identifier: missingType.iterableValue
+          path: src/*
+          message: '#::beforeTraverse\(\) has parameter \$nodes#'
