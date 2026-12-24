@@ -51,6 +51,8 @@ Options:
   --ignore-annotated-throws Ignore existing @throws annotations when analyzing
   --vendor-throws=all  Include everything thrown deep inside of vendor/ (default)
   --vendor-throws=documented  Only include what the called vendor function itself documents or throws, for less detail and memory use
+  --unknown-data=ignore  Leave out what data of an unknown type might throw, `--verbose` lists where that is (default)
+  --unknown-data=all  Assume that data of an unknown type may be of any class that is Arrayable, Jsonable, Stringable, and such
   --simplify-use-statements Enable `use Foo\Bar\{Baz}` simplification (default)
   --no-simplify-use-statements Disable `use` statement simplification
 ```
@@ -96,6 +98,8 @@ By default you get every exception that may come out of the framework, except fo
 
 Types that are only known from an annotation may be wrong. These are used to rule out calls, but never a `throw` that is right there in the function. An existing `@throws` is only ignored for a call, when it is known where the exception comes from and that cannot be reached. The ones on your own functions always stay, use `--ignore-annotated-throws` to get rid of outdated ones.
 
+The type of data is not always known. When it is not, `$anything->toArray()` could throw whatever any `Arrayable` class may throw, which is mostly noise. So by default that is left out, and you only get those exceptions when the class is known. This may hide something real, for instance the `DecryptException` of an encrypted attribute may be missing for a collection of models. The tool tells how many of your functions this concerns, and `--verbose` lists the places. Most will be in the framework, where the type got lost along the way. For those in your own code, adding types helps. Use `--unknown-data=all` to include everything instead.
+
 What remains can still be a lot, about anything that uses the database for example. With `--vendor-throws=documented`, functions in `vendor/` only contribute the exceptions that they document or throw themselves. That is far shorter, but also hides specific exceptions such as the `QueryException` behind a `DB::transaction()`.
 
 On a large application `--trace-throw-origins` may need more than the default limit of 3 GB of memory. Use `php -d memory_limit=-1 vendor/bin/doc-block-doctor` to lift that.
@@ -114,5 +118,6 @@ Had a crashing "single"-sign-on system that uses customisations of [SimpleSAMLph
 ## TODO
 
 * Handle more of the runtime injection that Laravel does, such as service provider bindings (`$this->app->bind(Contract::class, Implementation::class)`) and macros.
+* Reduce the unknown data (see `--verbose`), so more code can be proven to never execute. To start with `data_get()` when the keys are known, and the types within collections.
 * Somehow handle PHP's built-in functionality? Possibly stash `jetbrains/phpstorm-stubs` somewhere outside of vendor? (Should `composer` have a stubs section?) Make a derived version that only keeps the @throws tags? Even though to warn not to trust it, since they don't test exceptions are actually thrown, SOML.
 * Find some new repos to test on. So far: SimpleSAMLphp (a while ago), [Koel](https://github.com/koel/koel), a fresh Laravel application, and the tests of PHP itself.

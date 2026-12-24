@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace HenkPoley\DocBlockDoctor\Tests\NewIntegration;
 
+use HenkPoley\DocBlockDoctor\Application;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -199,6 +200,36 @@ final class ImpossibleThrowsTest extends ProjectTestCase
         $this->assertSame([], $this->throwsOf('app/Code.php', 'outer'));
         $this->assertSame(['Lib\\A', 'Lib\\B', 'Lib\\C'], $this->throwsOf('app/Code.php', 'inner'));
         $this->assertSame(['Lib\\A', 'Lib\\B', 'Lib\\C'], $this->throwsOf('app/Code.php', 'pong'));
+    }
+
+    public function testUnknownData(): void
+    {
+        $this->write('vendor/laravel/framework/Arrayable.php', '<?php namespace Illuminate\Contracts\Support; interface Arrayable { public function toArray(); }');
+        $this->write('app/Code.php', <<<'PHP'
+        <?php
+        namespace App;
+        use Illuminate\Contracts\Support\Arrayable;
+        class Order implements Arrayable { public function toArray() { throw new \DomainException(); } }
+        class Code {
+            public function unknown($x) { return $this->convert($x); }
+            public function known(Order $x) { return $this->convert($x); }
+            private function convert($x) { return $x instanceof Arrayable ? $x->toArray() : $x; }
+        }
+        PHP);
+        $code = $this->read('app/Code.php');
+
+        ob_start();
+        (new Application())->run(['doc-block-doctor', '--verbose', $this->root]);
+        $output = (string) ob_get_clean();
+        $this->assertStringContainsString('Of 2 functions, exceptions may be missing', $output);
+        $this->assertStringContainsString('app/Code.php:8 App\\Code::convert (2)', $output);
+        $this->assertSame([], $this->throwsOf('app/Code.php', 'unknown'));
+        $this->assertSame(['DomainException'], $this->throwsOf('app/Code.php', 'known'));
+
+        $this->write('app/Code.php', $code);
+        $this->runDoctor('--unknown-data=all');
+        $this->assertSame(['DomainException'], $this->throwsOf('app/Code.php', 'unknown'));
+        $this->assertSame(['DomainException'], $this->throwsOf('app/Code.php', 'known'));
     }
 
     public function testEventsOnlyUseTheQueueForQueuedListeners(): void

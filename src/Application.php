@@ -160,6 +160,12 @@ class Application
                 continue;
             }
 
+            if ($arg === '--unknown-data=ignore' || $arg === '--unknown-data=all') {
+                $opt->includeUnknownData = $arg === '--unknown-data=all';
+
+                continue;
+            }
+
             if (strncmp($arg, '--read-dirs=', strlen('--read-dirs=')) === 0) {
                 $dirs       = substr($arg, 12);
                 $opt->readDirs = array_filter(array_map('trim', explode(',', $dirs)));
@@ -449,14 +455,30 @@ class Application
             }
         }
 
-        $resolver = new ThrowsResolver($astUtils, $nodeFinder, $this->getShallowDir($opt));
+        $resolver = new ThrowsResolver($astUtils, $nodeFinder, $this->getShallowDir($opt), !$opt->includeUnknownData);
         foreach ($resolver->resolve($funcKeys, $opt->traceOrigins || $opt->traceCallSites) as $funcKey => $resolved) {
             GlobalCache::setResolvedThrowsForKey($funcKey, $resolved['throws']);
             GlobalCache::setThrowOriginsForKey($funcKey, $resolved['origins'] + GlobalCache::getThrowOriginsForKey($funcKey));
         }
 
         if (!$opt->quiet) {
+            $this->reportUnknownData($resolver->getUnknownData(), $opt->verbose);
             echo "Global Throws Resolution Complete.\n";
+        }
+    }
+
+    /**
+     * @param array{functions: int, places: array<string, int>} $unknown
+     */
+    private function reportUnknownData(array $unknown, bool $verbose): void
+    {
+        if ($unknown['functions'] === 0) {
+            return;
+        }
+        echo "Of {$unknown['functions']} functions, exceptions may be missing as they use data of an unknown type."
+            . ($verbose ? " This is where, and for how many functions:\n" : " Use --verbose to see where, or --unknown-data=all to include these.\n");
+        foreach ($verbose ? $unknown['places'] : [] as $place => $count) {
+            echo "  - {$place} ({$count})\n";
         }
     }
 
@@ -870,6 +892,10 @@ Options:
   --vendor-throws=all       Include everything thrown deep inside of vendor/ (default)
   --vendor-throws=documented Only include what the called vendor function itself documents
                             or throws, for less detail and memory use
+  --unknown-data=ignore     Leave out what data of an unknown type might throw, --verbose
+                            lists where that is (default)
+  --unknown-data=all        Assume that data of an unknown type may be of any class that
+                            is Arrayable, Jsonable, Stringable, and such
   --simplify-use-statements Enable `use Foo\Bar\{Baz}` simplification (default)
   --no-simplify-use-statements Disable `use` statement simplification
 

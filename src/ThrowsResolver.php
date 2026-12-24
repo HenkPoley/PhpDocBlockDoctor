@@ -28,6 +28,16 @@ final class ThrowsResolver
     /** Only does something after `Carbon::setTestNow()` */
     private const TEST_CLOCK = 'Carbon\\Factory::handleTestNowClosure';
 
+    /** Interfaces for anything that can hold data, as opposed to those for a service */
+    private const DATA_INTERFACES = [
+        'Illuminate\\Contracts\\Support\\Arrayable',
+        'Illuminate\\Contracts\\Support\\Htmlable',
+        'Illuminate\\Contracts\\Support\\Jsonable',
+        'Illuminate\\Contracts\\Support\\Responsable',
+        'JsonSerializable',
+        'Stringable',
+    ];
+
     /** Not a valid name for a variable, so this cannot conflict */
     private const EVENT = '#event';
 
@@ -43,6 +53,15 @@ final class ThrowsResolver
 
     /** @var string|false Directory of which the functions are not followed any further */
     private $shallowDir;
+
+    /** Do not assume that data of an unknown type can be of any class */
+    private bool $ignoreUnknownData;
+
+    /** @var list<int> Scopes for which that was not assumed */
+    private array $unknownData = [];
+
+    /** @var list<int> */
+    private array $roots = [];
 
     /** @var list<Scope> */
     private array $scopes = [];
@@ -80,11 +99,12 @@ final class ThrowsResolver
      * @throws \InvalidArgumentException
      * @throws \LogicException
      */
-    public function __construct(AstUtils $astUtils, NodeFinder $nodeFinder, $shallowDir)
+    public function __construct(AstUtils $astUtils, NodeFinder $nodeFinder, $shallowDir, bool $ignoreUnknownData = false)
     {
         $this->astUtils     = $astUtils;
         $this->nodeFinder   = $nodeFinder;
         $this->shallowDir   = $shallowDir;
+        $this->ignoreUnknownData = $ignoreUnknownData;
         $this->callResolver = new CallResolver($astUtils, $nodeFinder);
         $typeFacts          = new TypeFacts($astUtils);
         $this->eventListeners = new EventListeners($astUtils, $typeFacts);
@@ -107,6 +127,7 @@ final class ThrowsResolver
                 $roots[$funcKey] = $id;
             }
         }
+        $this->roots = array_values($roots);
         // Grows while going over it
         for ($id = 0; $id < count($this->scopes); $id++) {
             $this->explore($id);
@@ -123,6 +144,53 @@ final class ThrowsResolver
         }
 
         return $result;
+    }
+
+    /**
+     * Where exceptions may be missing, because the type of the data is unknown there.
+     *
+     * @return array{functions: int, places: array<string, int>} How many of the functions use such
+     *         data in total, and by place
+     */
+    public function getUnknownData(): array
+    {
+        $callers = [];
+        foreach ($this->edges as $caller => $edges) {
+            foreach ($edges as [$callee]) {
+                $callers[$callee][$caller] = true;
+            }
+        }
+        $isUnknown = array_fill_keys($this->unknownData, true);
+        $places    = [];
+        foreach ($this->edges as $caller => $edges) {
+            foreach ($edges as [$callee, $call]) {
+                if ($call !== null && isset($isUnknown[$callee])) {
+                    $funcKey = $this->scopes[$caller]->funcKey;
+                    $places[(GlobalCache::getFilePathForKey($funcKey) ?? '') . ':' . $call->getStartLine() . ' ' . $funcKey][$caller] = true;
+                }
+            }
+        }
+        $isRoot = array_fill_keys($this->roots, true);
+        $all    = [];
+        $counts = [];
+        foreach ($places as $place => $found) {
+            for ($queue = array_keys($found), $i = 0; $i < count($queue); $i++) {
+                foreach ($callers[$queue[$i]] ?? [] as $caller => $_) {
+                    if (!isset($found[$caller])) {
+                        $found[$caller] = true;
+                        $queue[]        = $caller;
+                    }
+                }
+            }
+            $found = array_intersect_key($found, $isRoot);
+            if ($found !== []) {
+                $counts[$place] = count($found);
+                $all           += $found;
+            }
+        }
+        arsort($counts);
+
+        return ['functions' => count($all), 'places' => $counts];
     }
 
     /**
@@ -283,6 +351,11 @@ final class ThrowsResolver
         $scope                = $this->scopes[$id];
         [$interface, $method] = explode('::', $scope->funcKey, 2) + [1 => ''];
         if (!GlobalCache::getClassNode($interface) instanceof Node\Stmt\Interface_) {
+            return [];
+        }
+        if ($this->ignoreUnknownData && in_array($interface, self::DATA_INTERFACES, true) && ($scope->thisClass === null || $scope->thisClass === $interface)) {
+            $this->unknownData[] = $id;
+
             return [];
         }
         $classes = GlobalCache::getImplementations($interface);

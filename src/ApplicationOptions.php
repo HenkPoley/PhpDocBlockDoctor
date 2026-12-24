@@ -37,4 +37,7 @@ class ApplicationOptions
      * called vendor function itself documents or throws.
      */
     public bool $deepVendorThrows = true;
+
+    /** Whether data of an unknown type may be of any class that is Arrayable and such. */
+    public bool $includeUnknownData = false;
 }
