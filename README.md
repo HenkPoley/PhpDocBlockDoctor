@@ -88,7 +88,9 @@ It does not know about bindings in your service providers, other macros, what yo
 By default you get every exception that may come out of the framework, except for those that provably cannot occur the way you call it. For instance `abort(404)` only throws a `NotFoundHttpException`, and `collect([1])` throws nothing. This goes by:
 
 - the types of arguments, including literal values, and the checks on those such as `is_array()`, `instanceof`, and early returns;
-- the class of `$this`, so methods that are overridden do not count.
+- the class of `$this`, so methods that are overridden do not count;
+- which listeners exist, for events of a known class;
+- `Event::fake()`, `Carbon::setTestNow()` and such only being used by tests.
 
 Types that are only known from an annotation may be wrong. These are used to rule out calls, but never a `throw` that is right there in the function. An existing `@throws` is only ignored for a call, when it is known where the exception comes from and that cannot be reached. The ones on your own functions always stay, use `--ignore-annotated-throws` to get rid of outdated ones.
 

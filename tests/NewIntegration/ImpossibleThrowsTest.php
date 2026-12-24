@@ -201,6 +201,54 @@ final class ImpossibleThrowsTest extends ProjectTestCase
         $this->assertSame(['Lib\\A', 'Lib\\B', 'Lib\\C'], $this->throwsOf('app/Code.php', 'pong'));
     }
 
+    public function testEventsOnlyUseTheQueueForQueuedListeners(): void
+    {
+        $framework = 'vendor/laravel/framework/';
+        $this->write($framework . 'ShouldQueue.php', '<?php namespace Illuminate\Contracts\Queue; interface ShouldQueue {}');
+        $this->write($framework . 'ShouldBroadcast.php', '<?php namespace Illuminate\Contracts\Broadcasting; interface ShouldBroadcast {}');
+        $this->write($framework . 'Contract.php', '<?php namespace Illuminate\Contracts\Events; interface Dispatcher { public function dispatch($event); }');
+        $this->write($framework . 'Dispatcher.php', <<<'PHP'
+        <?php
+        namespace Illuminate\Events;
+        class Dispatcher implements \Illuminate\Contracts\Events\Dispatcher {
+            public function dispatch($event) {
+                if ($event instanceof \Illuminate\Contracts\Broadcasting\ShouldBroadcast) { $this->broadcastEvent($event); }
+                $this->invokeListeners($event);
+            }
+            protected function invokeListeners($event) { $this->createClassListener($event); }
+            public function createClassListener($listener) { $this->createQueuedHandlerCallable($listener); throw new \LogicException(); }
+            protected function createQueuedHandlerCallable($class) { throw new \OverflowException(); }
+            protected function broadcastEvent($event) { throw new \UnderflowException(); }
+        }
+        PHP);
+        $this->write('app/Code.php', <<<'PHP'
+        <?php
+        namespace App;
+        use Illuminate\Contracts\Events\Dispatcher;
+        class Ignored {}
+        class Handled {}
+        class Queued {}
+        class Broadcast implements \Illuminate\Contracts\Broadcasting\ShouldBroadcast {}
+        class Listener { public function handle(Handled $event) {} }
+        class QueuedListener implements \Illuminate\Contracts\Queue\ShouldQueue { public function handle(Queued $event) {} }
+        class Code {
+            public function ignored(Dispatcher $d) { $d->dispatch(new Ignored()); }
+            public function handled(Dispatcher $d) { $d->dispatch(new Handled()); }
+            public function queued(Dispatcher $d) { $d->dispatch(new Queued()); }
+            public function broadcast(Dispatcher $d) { $d->dispatch(new Broadcast()); }
+            public function unknown(Dispatcher $d, $event) { $d->dispatch($event); }
+        }
+        PHP);
+
+        $this->runDoctor();
+
+        $this->assertSame([], $this->throwsOf('app/Code.php', 'ignored'));
+        $this->assertSame(['LogicException'], $this->throwsOf('app/Code.php', 'handled'));
+        $this->assertSame(['LogicException', 'OverflowException'], $this->throwsOf('app/Code.php', 'queued'));
+        $this->assertSame(['UnderflowException'], $this->throwsOf('app/Code.php', 'broadcast'));
+        $this->assertSame(['LogicException', 'OverflowException', 'UnderflowException'], $this->throwsOf('app/Code.php', 'unknown'));
+    }
+
     public function testTracesTheRouteOfAnException(): void
     {
         $this->write('app/Code.php', <<<'PHP'

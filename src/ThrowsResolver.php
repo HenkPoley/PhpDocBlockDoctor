@@ -22,6 +22,15 @@ final class ThrowsResolver
 
     private const MAX_CLASSES_PER_FUNCTION = 500;
 
+    /** Laravel only uses these after something like `Event::fake()`, which is for tests */
+    private const TEST_DOUBLES = 'Illuminate\\Support\\Testing\\Fakes\\';
+
+    /** Only does something after `Carbon::setTestNow()` */
+    private const TEST_CLOCK = 'Carbon\\Factory::handleTestNowClosure';
+
+    /** Not a valid name for a variable, so this cannot conflict */
+    private const EVENT = '#event';
+
     private AstUtils $astUtils;
 
     private NodeFinder $nodeFinder;
@@ -29,6 +38,8 @@ final class ThrowsResolver
     private CallResolver $callResolver;
 
     private ReachabilityAnalyzer $analyzer;
+
+    private EventListeners $eventListeners;
 
     /** @var list<Scope> */
     private array $scopes = [];
@@ -70,6 +81,7 @@ final class ThrowsResolver
         $this->nodeFinder   = $nodeFinder;
         $this->callResolver = new CallResolver($astUtils, $nodeFinder);
         $typeFacts          = new TypeFacts($astUtils);
+        $this->eventListeners = new EventListeners($astUtils, $typeFacts);
         $this->analyzer     = new ReachabilityAnalyzer($this->callResolver, $typeFacts, $astUtils, $nodeFinder);
     }
 
@@ -176,6 +188,9 @@ final class ThrowsResolver
         $namespace = GlobalCache::getFileNamespace($file);
         $useMap    = GlobalCache::getFileUseMap($file);
         $thrown    = $this->getUnattributedThrows($scope->funcKey, $func);
+        $event     = $this->getEvent($scope);
+        $ignored   = $event === null ? [] : $this->eventListeners->getUnreachable($event);
+        $ignored[] = self::TEST_CLOCK;
 
         foreach ($this->analyzer->analyze($scope) as [$node, $facts]) {
             $exceptions = [];
@@ -200,11 +215,11 @@ final class ThrowsResolver
             $isInTry = null;
             foreach ($this->callResolver->getTargets($node, $scope, $facts) as $target) {
                 $callee = GlobalCache::getAstNode($target['key']);
-                if ($callee === null) {
+                if ($callee === null || in_array($target['key'], $ignored, true)) {
                     continue;
                 }
                 $isInTry ??= self::isInTry($node, $func);
-                $this->addEdge($id, $this->getCalleeScopeId($target['key'], $callee, $target['class'], $node, $scope, $facts), $node, $isInTry);
+                $this->addEdge($id, $this->getCalleeScopeId($target['key'], $callee, $target['class'], $node, $scope, $facts, $event), $node, $isInTry);
             }
         }
 
@@ -223,18 +238,34 @@ final class ThrowsResolver
 
     /**
      * @param array<string, list<string>>|null $facts
+     * @param string|null $event What the event dispatcher is dispatching
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
      */
-    private function getCalleeScopeId(string $funcKey, Node\FunctionLike $callee, ?string $class, Expr $call, Scope $caller, ?array $facts): ?int
+    private function getCalleeScopeId(string $funcKey, Node\FunctionLike $callee, ?string $class, Expr $call, Scope $caller, ?array $facts, ?string $event): ?int
     {
         $count = $this->scopesPerFunction[$funcKey] ?? 0;
         if ($class === null || $count > self::MAX_CLASSES_PER_FUNCTION) {
             $class = Scope::getDeclaringClass($funcKey);
         }
 
-        return $this->getScopeId($funcKey, $class, $this->analyzer->bindArguments($funcKey, $callee, $count > self::MAX_SCOPES_PER_FUNCTION ? null : $call, $caller, $facts));
+        $calleeFacts = $this->analyzer->bindArguments($funcKey, $callee, $count > self::MAX_SCOPES_PER_FUNCTION ? null : $call, $caller, $facts);
+        if ($event !== null && Scope::getDeclaringClass($funcKey) === EventListeners::DISPATCHER) {
+            $calleeFacts[self::EVENT] = ['new:' . $event];
+        }
+
+        return $this->getScopeId($funcKey, $class, $calleeFacts);
+    }
+
+    /**
+     * Class of the event that is being dispatched, while in the event dispatcher.
+     */
+    private function getEvent(Scope $scope): ?string
+    {
+        $event = $scope->facts[self::EVENT] ?? ($scope->funcKey === EventListeners::DISPATCHER . '::dispatch' ? $scope->facts['event'] ?? [] : []);
+
+        return count($event) === 1 && strncmp($event[0], 'new:', 4) === 0 ? TypeFacts::getClasses($event)[0] ?? null : null;
     }
 
     /**
@@ -267,7 +298,7 @@ final class ThrowsResolver
         $implementations = [];
         foreach ($classes as $class) {
             $key = GlobalCache::findAstNodeKey($class . '::' . $method);
-            if ($key !== null && $key !== $scope->funcKey) {
+            if ($key !== null && $key !== $scope->funcKey && strncmp($class, self::TEST_DOUBLES, strlen(self::TEST_DOUBLES)) !== 0) {
                 $implementations[$key] = $class;
             }
         }
