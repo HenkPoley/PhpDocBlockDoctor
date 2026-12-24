@@ -177,7 +177,6 @@ class DocBlockUpdaterPatchTest extends TestCase
     {
         $up = new DocBlockUpdater($this->utils, 'dummy.php', false, false, true);
         $ref = new \ReflectionMethod(DocBlockUpdater::class, 'normalizeDocBlockString');
-        $ref->setAccessible(true);
         $res = $ref->invoke($up, "\n Foo \n\n");
         $this->assertSame("/**\n *  Foo\n */", $res);
     }

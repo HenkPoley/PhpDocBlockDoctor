@@ -252,7 +252,6 @@ class UnnecessaryThrowsAnnotationsTest extends TestCase
             );
             $ref = new \ReflectionClass($app);
             $m   = $ref->getMethod('propagateInterfaceThrows');
-            $m->setAccessible(true);
             if ($m->invoke($app)) {
                 $changed = true;
             }

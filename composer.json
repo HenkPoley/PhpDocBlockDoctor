@@ -4,8 +4,8 @@
 	"type": "library",
 	"require": {
 		"php": "^7.4|^8.0",
-		"nikic/php-parser": "^5.4",
-		"scheb/tombstone-logger": "^1.8"
+		"nikic/php-parser": "^5.7",
+		"scheb/tombstone-logger": "^1.10"
 	},
 	"bin": [
 		"bin/doc-block-doctor"
@@ -15,6 +15,11 @@
 			"HenkPoley\\DocBlockDoctor\\": "src/"
 		}
 	},
+	"autoload-dev": {
+		"psr-4": {
+			"HenkPoley\\DocBlockDoctor\\Tests\\": "tests/"
+		}
+	},
 	"authors": [
 		{
 			"name": "Henk Poley",
@@ -22,9 +27,9 @@
 		}
 	],
 	"require-dev": {
-		"phpunit/phpunit": "^11",
-		"rector/rector": "^2.0",
-		"vimeo/psalm": "6.4.0"
+		"phpunit/phpunit": "^11.5",
+		"rector/rector": "^2.3",
+		"vimeo/psalm": "^6.16 || ^7.50"
 	},
 	"scripts": {
 		"doctor-heal-thyself": "@php ./bin/doc-block-doctor --read-dirs=bin,src,vendor,tests --write-dirs=bin,src,tests/Unit,tests/NewIntegration"

@@ -13,7 +13,6 @@ class ApplicationStoreResolvedDataTest extends TestCase
     {
         $app = new Application();
         $ref = new \ReflectionMethod(Application::class, 'storeResolvedData');
-        $ref->setAccessible(true);
         /** @var bool $res */
         $res = $ref->invoke($app, $key, $throws, $origins);
         return $res;

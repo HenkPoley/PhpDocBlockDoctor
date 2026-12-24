@@ -93,9 +93,7 @@ class ThrowsResolutionIntegrationTest extends TestCase
 
         $ref = new \ReflectionClass($app);
         $pass1 = $ref->getMethod('processFilesPass1');
-        $pass1->setAccessible(true);
         $resolve = $ref->getMethod('resolveThrowsGlobally');
-        $resolve->setAccessible(true);
 
         $pass1->invoke($app, $phpFiles, $finder, $utils, $opts);
         $resolve->invoke($app, $finder, $utils, $opts);

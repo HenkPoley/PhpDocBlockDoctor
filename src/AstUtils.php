@@ -26,7 +26,7 @@ class AstUtils
     /**
      * Cache of variable assignments for each function/method node.
      *
-     * @var array<string,array<string,array<int,array{pos:int,expr:Node\Expr}>>>
+     * @var array<int,array<string,array<int,array{pos:int,expr:Node\Expr}>>>
      */
     private array $assignmentCache = [];
 
@@ -41,7 +41,7 @@ class AstUtils
      */
     private function getAssignmentsForFunction(Node\FunctionLike $func): array
     {
-        $key = spl_object_hash($func);
+        $key = spl_object_id($func);
         if (!isset($this->assignmentCache[$key])) {
             $map = [];
             $stmts = $func->getStmts();
@@ -231,7 +231,7 @@ class AstUtils
 
     /**
      * @param array<string, string> $callerUseMap
-     * @param array<string, bool>   $visited
+     * @param array<int, bool>      $visited
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException
@@ -244,11 +244,11 @@ class AstUtils
         array &$visited = []
     ): ?string
     {
-        $hash = spl_object_hash($callNode);
-        if (isset($visited[$hash])) {
+        $id = spl_object_id($callNode);
+        if (isset($visited[$id])) {
             return null;
         }
-        $visited[$hash] = true;
+        $visited[$id] = true;
         // If this is a MethodCall whose “var” is itself another MethodCall or a StaticCall,
         // try to follow the returned object from that inner call.
         if (
@@ -1065,7 +1065,7 @@ class AstUtils
      * @param string               $callerNamespace
      * @param array<string,string> $callerUseMap
      * @param Node\FunctionLike    $callerFuncOrMethodNode
-     * @param array<string,bool>   $visited
+     * @param array<int,bool>      $visited
      *
      * @throws \InvalidArgumentException
      * @throws \LogicException

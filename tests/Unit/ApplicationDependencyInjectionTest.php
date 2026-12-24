@@ -31,7 +31,6 @@ class ApplicationDependencyInjectionTest extends TestCase
 
         $app = new Application($fs, $parser);
         $ref = new \ReflectionMethod(Application::class, 'processFilesPass1');
-        $ref->setAccessible(true);
         $nodeFinder = new NodeFinder();
         $astUtils   = new AstUtils();
         $opt = new ApplicationOptions();
@@ -61,7 +60,6 @@ class ApplicationDependencyInjectionTest extends TestCase
 
         $app = new Application($fs, $parser);
         $ref = new \ReflectionMethod(Application::class, 'processFilesPass1');
-        $ref->setAccessible(true);
         $nodeFinder = new NodeFinder();
         $astUtils   = new AstUtils();
         $opt = new ApplicationOptions();

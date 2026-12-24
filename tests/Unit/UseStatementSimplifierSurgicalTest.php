@@ -82,7 +82,6 @@ class UseStatementSimplifierSurgicalTest extends TestCase
             }
         };
         $ref = new \ReflectionProperty(UseStatementSimplifierSurgical::class, 'printer');
-        $ref->setAccessible(true);
         $ref->setValue($visitor, $printer);
 
         $traverser->traverse($ast);

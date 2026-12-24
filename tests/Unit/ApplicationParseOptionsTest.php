@@ -18,7 +18,6 @@ class ApplicationParseOptionsTest extends TestCase
     {
         $app = new Application();
         $ref = new \ReflectionMethod(Application::class, 'parseOptions');
-        $ref->setAccessible(true);
         /** @var ApplicationOptions $opt */
         $opt = $ref->invoke($app, $args);
         return $opt;

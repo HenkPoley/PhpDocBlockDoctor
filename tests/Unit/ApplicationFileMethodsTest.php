@@ -20,7 +20,6 @@ class ApplicationFileMethodsTest extends TestCase
     private static function invokeCollect(Application $app, ApplicationOptions $opt): array
     {
         $ref = new \ReflectionMethod(Application::class, 'collectPhpFiles');
-        $ref->setAccessible(true);
         /** @var string[] $files */
         $files = $ref->invoke($app, $opt);
         sort($files);
@@ -75,7 +74,6 @@ class ApplicationFileMethodsTest extends TestCase
     private static function invokeUpdate(Application $app, array $files, AstUtils $utils, ApplicationOptions $opt): array
     {
         $ref = new \ReflectionMethod(Application::class, 'updateFiles');
-        $ref->setAccessible(true);
         /** @var string[] $out */
         $out = $ref->invoke($app, $files, $utils, $opt);
         return $out;
@@ -193,7 +191,6 @@ class ApplicationFileMethodsTest extends TestCase
 
         $app = new Application();
         $method = new \ReflectionMethod(Application::class, 'resolveDirectories');
-        $method->setAccessible(true);
 
         $opt = new ApplicationOptions();
         $opt->rootDir = $tmp;
@@ -243,7 +240,6 @@ class ApplicationFileMethodsTest extends TestCase
 
         $app = new Application();
         $method = new \ReflectionMethod(Application::class, 'resolveThrowsGlobally');
-        $method->setAccessible(true);
         $finder = new NodeFinder();
         $utils = new AstUtils();
         $opt = new ApplicationOptions();

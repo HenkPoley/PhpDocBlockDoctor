@@ -69,9 +69,8 @@ It cannot track runtime dynamically attached class functions. To compensate it n
 
 Uses `nikic/php-parser` AST parser for PHP.
 
-`nikic/php-parser` 5.x requires PHP 7.4 or higher, so DocBlockDoctor now
-needs at least PHP 7.4 to run. If you require PHP 7.1 compatibility you will
-have to rely on `php-parser` 4.x and an older Rector version.
+DocBlockDoctor runs on PHP 7.4 and higher, the minimum for `nikic/php-parser` 5.x.
+The tests and other development tools need at least PHP 8.2.
 
 ## Backstory
 
