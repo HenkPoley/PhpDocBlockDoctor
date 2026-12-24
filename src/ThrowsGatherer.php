@@ -87,6 +87,10 @@ class ThrowsGatherer extends NodeVisitorAbstract
      */
     public function enterNode(Node $node)
     {
+        if ($node instanceof Node\Stmt\ClassLike) {
+            $this->gatherClassLike($node);
+        }
+
         if ($node instanceof Node\Stmt\Class_) {
             $className = $this->getClassLikeFqcn($node);
             if ($className !== '') {
@@ -100,16 +104,6 @@ class ThrowsGatherer extends NodeVisitorAbstract
                     $ifaceFqcn = $this->astUtils->resolveNameNodeToFqcn($iface, $this->currentNamespace, $this->useMap, false);
                     if ($ifaceFqcn !== '') {
                         \HenkPoley\DocBlockDoctor\GlobalCache::addImplementation($ifaceFqcn, $className);
-                    }
-                }
-                foreach ($node->stmts as $stmt) {
-                    if ($stmt instanceof Node\Stmt\TraitUse) {
-                        foreach ($stmt->traits as $traitName) {
-                            $traitFqcn = $this->astUtils->resolveNameNodeToFqcn($traitName, $this->currentNamespace, $this->useMap, false);
-                            if ($traitFqcn !== '') {
-                                \HenkPoley\DocBlockDoctor\GlobalCache::addTraitForClass($className, $traitFqcn);
-                            }
-                        }
                     }
                 }
             }
@@ -169,6 +163,48 @@ class ThrowsGatherer extends NodeVisitorAbstract
         );
 
         return null;
+    }
+
+    /**
+     * Gather what is of interest for any class, interface, trait or enum.
+     */
+    private function gatherClassLike(Node\Stmt\ClassLike $node): void
+    {
+        $class = $this->getClassLikeFqcn($node);
+        if ($class === '') {
+            return;
+        }
+        GlobalCache::setClassNode($class, $node, $this->filePath);
+
+        foreach ($node->getTraitUses() as $traitUse) {
+            foreach ($traitUse->traits as $traitName) {
+                GlobalCache::addTraitForClass($class, $this->astUtils->resolveNameNodeToFqcn($traitName, $this->currentNamespace, $this->useMap, false));
+            }
+        }
+        if ($node instanceof Node\Stmt\Enum_) {
+            foreach ($node->implements as $interface) {
+                GlobalCache::addImplementation($this->astUtils->resolveNameNodeToFqcn($interface, $this->currentNamespace, $this->useMap, false), $class);
+            }
+        }
+
+        $doc = $node->getDocComment();
+        foreach ($doc === null ? [] : ['mixin', 'see'] as $tag) {
+            preg_match_all('/^[\s\/*]*@' . $tag . '\s+([\\\\\w]+)/m', $doc === null ? '' : $doc->getText(), $matches);
+            $references = [];
+            foreach ($matches[1] as $name) {
+                $references[] = $this->astUtils->resolveStringToFqcn($name, $this->currentNamespace, $this->useMap);
+            }
+            GlobalCache::setClassReferences($class, $tag, $references);
+        }
+
+        $accessor = $node->getMethod('getFacadeAccessor');
+        $return   = $accessor === null ? null : ($accessor->stmts[0] ?? null);
+        if ($return instanceof Node\Stmt\Return_
+            && $return->expr instanceof Node\Expr\ClassConstFetch
+            && $return->expr->class instanceof Node\Name
+        ) {
+            GlobalCache::setFacadeAccessor($class, $this->astUtils->resolveNameNodeToFqcn($return->expr->class, $this->currentNamespace, $this->useMap, false));
+        }
     }
 
     /**

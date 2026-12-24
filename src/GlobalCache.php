@@ -80,8 +80,38 @@ class GlobalCache
      */
     private static array $throwOrigins = [];
 
+    /**
+     * @var array<string, string> Lowercase key to actual key; names are case-insensitive in PHP
+     */
+    private static array $astNodeKeys = [];
+
+    /**
+     * @var array<string, array{node: Node\Stmt\ClassLike, file: string}>
+     */
+    private static array $classNodes = [];
+
+    /**
+     * @var array<string, string[]> Mapping of class FQCN to the interfaces it implements (or extends)
+     */
+    private static array $classInterfaces = [];
+
+    /**
+     * @var array<string, array<string, list<string>>> Classes mentioned in the `@mixin` and `@see` tags of a class
+     */
+    private static array $classReferences = [];
+
+    /**
+     * @var array<string, string> Mapping of Laravel facade FQCN to the class it is a facade for
+     */
+    private static array $facadeAccessors = [];
+
     public static function clear(): void
     {
+        self::$astNodeKeys = [];
+        self::$classNodes = [];
+        self::$classInterfaces = [];
+        self::$classReferences = [];
+        self::$facadeAccessors = [];
         self::$directThrows = [];
         self::$annotatedThrows = [];
         self::$originalDescriptions = [];
@@ -328,6 +358,64 @@ class GlobalCache
     public static function setAstNode(string $key, Node\FunctionLike $node): void
     {
         self::$astNodeMap[$key] = $node;
+        self::$astNodeKeys[strtolower($key)] = $key;
+    }
+
+    /**
+     * Case-insensitive lookup, returns the key as it was declared.
+     */
+    public static function findAstNodeKey(string $key): ?string
+    {
+        return isset(self::$astNodeMap[$key]) ? $key : (self::$astNodeKeys[strtolower($key)] ?? null);
+    }
+
+    public static function setClassNode(string $class, Node\Stmt\ClassLike $node, string $file): void
+    {
+        self::$classNodes[$class] = ['node' => $node, 'file' => $file];
+    }
+
+    public static function getClassNode(string $class): ?Node\Stmt\ClassLike
+    {
+        return self::$classNodes[$class]['node'] ?? null;
+    }
+
+    public static function getClassFilePath(string $class): string
+    {
+        return self::$classNodes[$class]['file'] ?? '';
+    }
+
+    /**
+     * @param list<string> $references
+     */
+    public static function setClassReferences(string $class, string $tag, array $references): void
+    {
+        self::$classReferences[$class][$tag] = $references;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function getClassReferences(string $class, string $tag): array
+    {
+        return self::$classReferences[$class][$tag] ?? [];
+    }
+
+    public static function setFacadeAccessor(string $facade, string $class): void
+    {
+        self::$facadeAccessors[$facade] = $class;
+    }
+
+    public static function getFacadeAccessor(string $facade): ?string
+    {
+        return self::$facadeAccessors[$facade] ?? null;
+    }
+
+    /**
+     * @return string[]
+     */
+    public static function getInterfacesForClass(string $class): array
+    {
+        return self::$classInterfaces[$class] ?? [];
     }
 
     /**
@@ -411,5 +499,6 @@ class GlobalCache
     public static function addImplementation(string $interface, string $class): void
     {
         self::$interfaceImplementations[$interface][] = $class;
+        self::$classInterfaces[$class][] = $interface;
     }
 }

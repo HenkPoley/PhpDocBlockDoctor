@@ -129,6 +129,7 @@ class AstUtils
                 $current instanceof Node\Stmt\Class_
                 || $current instanceof Node\Stmt\Interface_
                 || $current instanceof Node\Stmt\Trait_
+                || $current instanceof Node\Stmt\Enum_
             ) {
                 if ($current->hasAttribute('namespacedName')) {
                     /** @var mixed $attr */
@@ -600,15 +601,12 @@ class AstUtils
 
             $exists = GlobalCache::getAstNode($key) !== null;
             if (!$exists) {
-                $lowerKey = strtolower($key);
-                foreach (array_keys(GlobalCache::getAstNodeMap()) as $k) {
-                    if (strtolower($k) === $lowerKey) {
-                        $key = $k;
-                        $pos = strrpos($k, '::');
-                        $methodName = substr($k, ($pos === false ? 0 : $pos + 2));
-                        $exists = true;
-                        break;
-                    }
+                $declaredKey = GlobalCache::findAstNodeKey($key);
+                if ($declaredKey !== null) {
+                    $key = $declaredKey;
+                    $pos = strrpos($key, '::');
+                    $methodName = substr($key, $pos === false ? 0 : $pos + 2);
+                    $exists = true;
                 }
             }
             if (!$exists && class_exists($classFqcn, false)) {
@@ -1196,16 +1194,25 @@ class AstUtils
      * Determine class inheritance using the cached parent map when classes are
      * not loaded.
      */
-    private function isSubclassUsingCache(string $child, string $parent): bool
+    public function isSubclassUsingCache(string $child, string $parent): bool
     {
-        $current = $child;
+        $queue = [$child];
         $visited = [];
-        while ($current !== null && $current !== '' && !in_array($current, $visited, true)) {
+        while ($queue !== []) {
+            $current = array_shift($queue);
             if ($current === $parent) {
                 return true;
             }
-            $visited[] = $current;
-            $current = GlobalCache::getClassParent($current);
+            if ($current === '' || isset($visited[$current])) {
+                continue;
+            }
+            $visited[$current] = true;
+            if ((class_exists($current, false) || interface_exists($current, false)) && (class_exists($parent, false) || interface_exists($parent, false)) && is_a($current, $parent, true)) {
+                // Classes of PHP itself are not in the cache
+                return true;
+            }
+            $queue[] = GlobalCache::getClassParent($current) ?? '';
+            $queue = array_merge($queue, GlobalCache::getInterfacesForClass($current));
         }
 
         return false;
