@@ -266,12 +266,119 @@ final class TypeInference
             $outcome  = $argument === null
                 ? null
                 : TypeFacts::check($condition->name->toLowerString(), $this->getType($scope, $argument, $facts, $depth + 1));
+            $outcome ??= $this->evaluateClassName($scope, $condition, $facts, $depth);
             if ($outcome !== null) {
                 return $outcome;
             }
         }
 
         return TypeFacts::isTruthy($this->getType($scope, $condition, $facts, $depth + 1));
+    }
+
+    /**
+     * Whether it is the name of an existing exception, for as far as that is what is checked.
+     *
+     * @param array<string, list<string>>|null $facts
+     *
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \ReflectionException
+     */
+    private function evaluateClassName(Scope $scope, Expr\FuncCall $check, ?array $facts, int $depth): ?bool
+    {
+        $function  = $check->name instanceof Node\Name ? $check->name->toLowerString() : '';
+        $arguments = AstUtils::getArguments($check);
+        if (!in_array($function, ['class_exists', 'is_subclass_of', 'is_a'], true) || !isset($arguments[0]) || $arguments[0]->unpack) {
+            return null;
+        }
+        $name = $this->getType($scope, $arguments[0]->value, $facts, $depth + 1);
+        if ($function === 'class_exists') {
+            return $name !== null && array_filter($name, static fn(string $type): bool => strncmp($type, 'class:', 6) !== 0) === [] ? true : null;
+        }
+        if (!isset($arguments[1]) || ($function === 'is_a' && !isset($arguments[2]))) {
+            return null;
+        }
+
+        return $this->typeFacts->isNameOfDescendant($name, $this->getType($scope, $arguments[1]->value, $facts, $depth + 1), $function === 'is_a');
+    }
+
+    /**
+     * The exceptions that a variable has the name of, as for `throw new $exception()`.
+     *
+     * @param array<string, list<string>>|null $facts
+     * @return array{0: list<string>, 1: bool} And whether these are all of them
+     *
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \ReflectionException
+     */
+    public function getNamedExceptions(Scope $scope, Expr\Variable $variable, ?array $facts): array
+    {
+        $name = $variable->name;
+        if ($facts === null || isset($facts['this']) || !is_string($name)) {
+            return [[], false];
+        }
+        $variables = $this->variableUsage->get($scope->funcKey, $scope->func);
+        $assigns   = $variables['assigns'][$name] ?? [];
+        $types     = [];
+        if ($assigns === [] || isset($variables['writes'][$name])) {
+            $types[] = $this->getType($scope, $variable, $facts);
+        } else {
+            [$assigns, $isReplaced] = $this->variableUsage->getReachingAssigns($assigns, $variable, $scope->func);
+            if (!$isReplaced) {
+                $types[] = $facts[$name] ?? null;
+            }
+            foreach ($assigns as $assign) {
+                $outcome = $this->isExecuted($scope, $assign, $facts);
+                if ($outcome === false) {
+                    continue;
+                }
+                if ($outcome === true) {
+                    $types = [];
+                }
+                $types[] = $this->getType($scope, $assign->expr, $facts);
+            }
+        }
+
+        $exceptions = [];
+        $isComplete = $types !== [];
+        foreach ($types as $type) {
+            foreach ($type ?? [''] as $alternative) {
+                if (strncmp($alternative, 'class:', 6) === 0) {
+                    $exceptions[] = substr($alternative, 6);
+                } elseif ($alternative !== TypeFacts::ASSUMED) {
+                    $isComplete = false;
+                }
+            }
+        }
+
+        return [array_values(array_unique($exceptions)), $isComplete];
+    }
+
+    /**
+     * Whether an assignment certainly is, or is not, executed.
+     *
+     * @param array<string, list<string>> $facts
+     *
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \ReflectionException
+     */
+    private function isExecuted(Scope $scope, Expr\Assign $assign, array $facts): ?bool
+    {
+        /** @var mixed $statement */
+        $statement = $assign->getAttribute('parent');
+        /** @var mixed $if */
+        $if = $statement instanceof Node\Stmt\Expression ? $statement->getAttribute('parent') : null;
+        if ($if === $scope->func) {
+            return true;
+        }
+        if (!$if instanceof Node\Stmt\If_ || $if->getAttribute('parent') !== $scope->func || !in_array($statement, $if->stmts, true)) {
+            return null;
+        }
+        [$outcome, $isCertain] = $this->decide($scope, $if->cond, $facts);
+
+        return $isCertain ? $outcome : null;
     }
 
     /**
@@ -360,7 +467,10 @@ final class TypeInference
         }
         if ($expr instanceof Expr\ClassConstFetch) {
             if ($expr->name instanceof Node\Identifier && $expr->name->toLowerString() === 'class') {
-                return ['truthy-string'];
+                // Of other classes the name is of no use
+                $class = $expr->class instanceof Node\Name && !$expr->class->isSpecialClassName() ? $this->resolveClass($scope, $expr->class) : null;
+
+                return [$class !== null && $this->astUtils->isSubclassUsingCache($class, 'Throwable') ? 'class:' . $class : 'truthy-string'];
             }
         }
         if ($expr instanceof Expr\ConstFetch || $expr instanceof Expr\ClassConstFetch || $expr instanceof Expr\BinaryOp\BitwiseOr) {
@@ -578,6 +688,13 @@ final class TypeInference
         if ($targets === [] && $call instanceof Expr\FuncCall && $call->name instanceof Node\Name) {
             $argument = AstUtils::getFirstArgument($call);
             $function = $call->name->toLowerString();
+            if ($function === 'end' && $argument instanceof Expr\Variable && is_string($argument->name)
+                && !isset($this->variableUsage->get($scope->funcKey, $scope->func)['appends'][$argument->name])
+            ) {
+                $type = $this->getType($scope, $argument, $facts, $depth + 1);
+
+                return $type !== null && count($type) === 1 && strncmp($type[0], 'array:', 6) === 0 ? ['class:' . substr($type[0], 6)] : null;
+            }
             if ($argument !== null && ($function === 'count' || in_array($function, self::KEEPS_EMPTY, true))
                 && $this->getType($scope, $argument, $facts, $depth + 1) === ['empty-array']
             ) {

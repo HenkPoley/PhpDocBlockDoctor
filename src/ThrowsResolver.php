@@ -41,6 +41,9 @@ final class ThrowsResolver
     /** Not a valid name for a variable, so this cannot conflict */
     private const EVENT = '#event';
 
+    /** For when a magic method is called for a method that its class documents to have */
+    private const DOCUMENTED = '#documented';
+
     private AstUtils $astUtils;
 
     private NodeFinder $nodeFinder;
@@ -283,7 +286,15 @@ final class ThrowsResolver
         foreach ($this->analyzer->analyze($scope) as [$node, $facts]) {
             $exceptions = [];
             if ($node instanceof Expr\Throw_) {
-                $thrown = array_merge($thrown, self::getAttributedThrows($node));
+                $attributed = self::getAttributedThrows($node);
+                if (isset($scope->facts[self::DOCUMENTED])) {
+                    $attributed = array_diff($attributed, ['BadMethodCallException']);
+                }
+                if ($node->expr instanceof Expr\New_ && $node->expr->class instanceof Expr\Variable) {
+                    [$exceptions, $isComplete] = $this->analyzer->getNamedExceptions($scope, $node->expr->class, $facts);
+                    $attributed                = $isComplete ? [] : $attributed;
+                }
+                $thrown = array_merge($thrown, $attributed);
                 if (!$node->expr instanceof Expr\New_) {
                     $exceptions = $this->callResolver->getThrownClasses($node->expr, $scope, $facts);
                 }
@@ -346,6 +357,9 @@ final class ThrowsResolver
         $calleeFacts = $this->analyzer->bindArguments($funcKey, $callee, $count > self::MAX_SCOPES_PER_FUNCTION ? null : $call, $caller, $facts);
         if ($event !== null && Scope::getDeclaringClass($funcKey) === EventListeners::DISPATCHER) {
             $calleeFacts[self::EVENT] = ['new:' . $event];
+        }
+        if (ReachabilityAnalyzer::isMagic($funcKey) && $class !== null && $this->callResolver->isDocumentedCall($class, $call)) {
+            $calleeFacts[self::DOCUMENTED] = ['true'];
         }
 
         return $this->getScopeId($funcKey, $class, $calleeFacts);

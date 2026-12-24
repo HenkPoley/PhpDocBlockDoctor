@@ -10,8 +10,9 @@ use PhpParser\Node;
  * Reasoning about types, used to prove that code cannot be reached.
  *
  * A type is a list of alternatives, that has to be complete: `null`, `true`, `false`, `int`,
- * `int:404`, `float`, `string`, `truthy-string`, `array`, `empty-array`, `new:Foo` (exactly that class) and
- * `obj:Foo` (that class, or a descendant). Whenever there is any doubt the type is a PHP null
+ * `int:404`, `float`, `string`, `truthy-string`, `class:Foo` (the name of an exception), `array`, `array:Foo` (that
+ * has the name of an exception as its last element), `empty-array`, `new:Foo` (exactly that class) and `obj:Foo`
+ * (that class, or a descendant). Whenever there is any doubt the type is a PHP null
  * instead, for unknown. Similarly, conditions are true, false, or null for unknown.
  */
 final class TypeFacts
@@ -24,13 +25,13 @@ final class TypeFacts
     private const CHECKS = [
         'is_null'     => ['null'],
         'is_array'    => ['array', 'empty-array'],
-        'is_string'   => ['string', 'truthy-string'],
+        'is_string'   => ['string', 'truthy-string', 'class'],
         'is_int'      => ['int'],
         'is_integer'  => ['int'],
         'is_float'    => ['float'],
         'is_bool'     => ['true', 'false'],
         'is_object'   => ['new', 'obj'],
-        'is_scalar'   => ['int', 'float', 'string', 'truthy-string', 'true', 'false'],
+        'is_scalar'   => ['int', 'float', 'string', 'truthy-string', 'class', 'true', 'false'],
     ];
 
     private const BUILTIN = [
@@ -184,7 +185,7 @@ final class TypeFacts
     {
         $kinds = self::CHECKS[$function] ?? [];
 
-        return $kinds === [] || in_array('obj', $kinds, true) ? null : array_values(array_diff($kinds, ['truthy-string', 'empty-array']));
+        return $kinds === [] || in_array('obj', $kinds, true) ? null : array_values(array_diff($kinds, ['truthy-string', 'class', 'empty-array']));
     }
 
     /**
@@ -228,6 +229,29 @@ final class TypeFacts
     }
 
     /**
+     * Outcome of `is_subclass_of($name, $class)` and `is_a($name, $class, true)`, for the name of an exception.
+     *
+     * @param list<string>|null $name
+     * @param list<string>|null $class
+     */
+    public function isNameOfDescendant(?array $name, ?array $class, bool $orSame): ?bool
+    {
+        if ($name === null || $class === null || count($class) !== 1 || strncmp($class[0], 'class:', 6) !== 0) {
+            return null;
+        }
+        $parent = substr($class[0], 6);
+
+        return self::forAll($name, function (string $alternative) use ($parent, $orSame): ?bool {
+            if (strncmp($alternative, 'class:', 6) !== 0) {
+                return null;
+            }
+            $child = substr($alternative, 6);
+
+            return $this->astUtils->isSubclassUsingCache($child, $parent) && ($orSame || $child !== $parent) ? true : null;
+        });
+    }
+
+    /**
      * @param list<string>|null $type
      */
     public static function isTruthy(?array $type): ?bool
@@ -261,7 +285,7 @@ final class TypeFacts
                 [$kindB] = explode(':', $b, 2);
                 $differs = $kindA === 'int' && $kindB === 'int' && $a !== $b && $a !== 'int' && $b !== 'int';
                 if ($strict) {
-                    $groups  = ['truthy-string' => 'string', 'empty-array' => 'array', 'new' => 'object', 'obj' => 'object'];
+                    $groups  = ['truthy-string' => 'string', 'class' => 'string', 'empty-array' => 'array', 'new' => 'object', 'obj' => 'object'];
                     $differs = $differs || ($groups[$kindA] ?? $kindA) !== ($groups[$kindB] ?? $kindB);
                 }
                 if (!$differs) {
@@ -326,7 +350,7 @@ final class TypeFacts
                     $isAccepted = $isAccepted || $this->isInstanceOf([$alternative], $class) === true;
                 }
             } else {
-                $isAccepted = in_array(['truthy-string' => 'string', 'empty-array' => 'array'][$kind] ?? $kind, $declared, true);
+                $isAccepted = in_array(['truthy-string' => 'string', 'class' => 'string', 'empty-array' => 'array'][$kind] ?? $kind, $declared, true);
             }
             if (!$isAccepted) {
                 return $declared;

@@ -92,8 +92,20 @@ final class ReachabilityAnalyzer
     public function bindArguments(string $funcKey, Node\FunctionLike $callee, ?Expr $call, ?Scope $caller, ?array $callerFacts): array
     {
         $arguments = $call instanceof Expr\CallLike ? self::getArguments($call, $funcKey) : null;
+        $exception = null;
+        if ($arguments === null && $call instanceof Expr\CallLike && $caller !== null && self::isMagic($funcKey)) {
+            $passed = AstUtils::getArguments($call) ?? [];
+            $last   = end($passed);
+            if ($last !== false && !$last->unpack && $last->name === null) {
+                [$type, $isCertain] = $this->typeInference->getArgumentType($caller, $last->value, $callerFacts);
+                $exception          = $isCertain && $type !== null && count($type) === 1 && strncmp($type[0], 'class:', 6) === 0 ? substr($type[0], 6) : null;
+            }
+        }
 
-        return $this->bind($funcKey, $callee, /** @param list<string>|null $default */ function (string $name, int $i, ?array $default) use ($arguments, $caller, $callerFacts): array {
+        return $this->bind($funcKey, $callee, /** @param list<string>|null $default */ function (string $name, int $i, ?array $default) use ($arguments, $exception, $caller, $callerFacts): array {
+            if ($exception !== null && $i === 1) {
+                return [['array:' . $exception], true];
+            }
             $value = $arguments[$name] ?? $arguments[$i] ?? null;
             if ($value !== null && $caller !== null) {
                 return $this->typeInference->getArgumentType($caller, $value, $callerFacts);
@@ -101,6 +113,11 @@ final class ReachabilityAnalyzer
 
             return [$arguments === null ? null : $default, true];
         });
+    }
+
+    public static function isMagic(string $funcKey): bool
+    {
+        return preg_match('/::__call(static)?$/i', $funcKey) === 1;
     }
 
     /**
@@ -221,6 +238,21 @@ final class ReachabilityAnalyzer
     public function getType(Scope $scope, Expr $expr, ?array $facts): ?array
     {
         return $this->typeInference->getArgumentType($scope, $expr, $facts)[0];
+    }
+
+    /**
+     * See TypeInference::getNamedExceptions()
+     *
+     * @param array<string, list<string>>|null $facts
+     * @return array{0: list<string>, 1: bool}
+     *
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \ReflectionException
+     */
+    public function getNamedExceptions(Scope $scope, Expr\Variable $variable, ?array $facts): array
+    {
+        return $this->typeInference->getNamedExceptions($scope, $variable, $facts);
     }
 
     /**

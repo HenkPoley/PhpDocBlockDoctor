@@ -373,7 +373,7 @@ final class PhpThrows
         }
         $type = $this->analyzer->getType($scope, $value, $facts);
         foreach ($type ?? ['unknown'] as $alternative) {
-            if (!in_array($alternative, ['null', 'true', 'false'], true) && preg_match('/^(int|new|obj):/', $alternative) !== 1) {
+            if (!in_array($alternative, ['null', 'true', 'false'], true) && preg_match('/^(int|new|obj|class):/', $alternative) !== 1) {
                 return false;
             }
         }

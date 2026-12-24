@@ -57,6 +57,9 @@ final class CallResolver
     /** @var array<string, array<string, string>> Lowercase name to type, by class */
     private array $magicMethods = [];
 
+    /** @var array<string, array<string, true>> Lowercase names of the `@method` tags, by class */
+    private array $documentedMethods = [];
+
     public function __construct(AstUtils $astUtils, NodeFinder $nodeFinder)
     {
         $this->astUtils   = $astUtils;
@@ -118,6 +121,30 @@ final class CallResolver
         }
 
         return null;
+    }
+
+    /**
+     * Whether there is a `@method` tag for the method that is called.
+     */
+    public function isDocumentedCall(string $class, Expr $call): bool
+    {
+        $method = self::getMethodName($call);
+        if ($method === null) {
+            return false;
+        }
+        foreach ($this->getLineage($class) as $ancestor) {
+            if (!isset($this->documentedMethods[$ancestor])) {
+                $node = GlobalCache::getClassNode($ancestor);
+                $doc  = $node === null ? null : $node->getDocComment();
+                preg_match_all('/@method\s[^(\n]*?(\w+)\s*\(/', $doc === null ? '' : $doc->getText(), $matches);
+                $this->documentedMethods[$ancestor] = array_fill_keys(array_map('strtolower', $matches[1]), true);
+            }
+            if (isset($this->documentedMethods[$ancestor][strtolower($method)])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function getClassOfName(Node\Name $name, Scope $scope): ?string
