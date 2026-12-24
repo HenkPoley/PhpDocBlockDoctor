@@ -54,10 +54,12 @@ class SourcePreservationTest extends TestCase
             'remove' => [
                 "<?php\nclass A {\n    /**\n     * @throws \\NoSuchThing\n     */\n    public function foo() {}\n}\n",
                 "<?php\nclass A {\n    public function foo() {}\n}\n",
+                ['--ignore-annotated-throws'],
             ],
             'remove, CRLF' => [
                 "<?php\r\nclass A {\r\n    /**\r\n     * @throws \\NoSuchThing\r\n     */\r\n    public function foo() {}\r\n}\r\n",
                 "<?php\r\nclass A {\r\n    public function foo() {}\r\n}\r\n",
+                ['--ignore-annotated-throws'],
             ],
             'stray carriage return in a string' => [
                 "<?php\nclass A {\n    const X = \"a\rb\";\n    public function foo() $body\n}\n",
@@ -79,10 +81,18 @@ class SourcePreservationTest extends TestCase
                 "<?php\r\n// Before\r\nuse Foo\\{Bar}; // After\r\nuse Foo\\{function f};\r\n",
                 "<?php\r\n// Before\r\nuse Foo\\Bar; // After\r\nuse function Foo\\f;\r\n",
             ],
+            'class that does not exist' => [
+                "<?php\n/**\n * @throws \\NoSuchThing When it is\n *   not there.\n */\nfunction foo() $body\n",
+                "<?php\n/**\n * @throws \\NoSuchThing When it is\n *   not there.\n * @throws \\RuntimeException\n */\nfunction foo() $body\n",
+            ],
+            'class that moved to another namespace' => [
+                "<?php\n/**\n * @throws \\Old\\RuntimeException When it is bad.\n */\nfunction foo() $body\n",
+                "<?php\n/**\n * @throws \\RuntimeException When it is bad.\n */\nfunction foo() $body\n",
+            ],
             'call site line numbers after a removal' => [
                 "<?php\n/**\n * @throws \\NoSuchThing\n */\nfunction bar() {}\nfunction foo() $body\n",
                 "<?php\nfunction bar() {}\n/**\n * @throws \\RuntimeException :6\n */\nfunction foo() $body\n",
-                ['--trace-throw-call-sites'],
+                ['--trace-throw-call-sites', '--ignore-annotated-throws'],
             ],
         ];
     }

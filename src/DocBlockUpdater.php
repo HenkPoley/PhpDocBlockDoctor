@@ -27,6 +27,9 @@ class DocBlockUpdater extends NodeVisitorAbstract
      */
     public $pendingPatches = [];
 
+    /** @var list<string> */
+    public array $warnings = [];
+
     /**
      * @var string
      */
@@ -57,6 +60,7 @@ class DocBlockUpdater extends NodeVisitorAbstract
     {
         /** @var Node[] $nodes */
         $this->pendingPatches = [];
+        $this->warnings = [];
         $this->currentNamespace = \HenkPoley\DocBlockDoctor\GlobalCache::getFileNamespace($this->currentFilePath);
 
         return null;
@@ -168,9 +172,24 @@ class DocBlockUpdater extends NodeVisitorAbstract
             static fn(string $fqcn): bool => AstUtils::classOrInterfaceExistsNoAutoload($fqcn)
         );
         $analyzedThrowsFqcns = array_values($analyzedThrowsFqcns);
-        sort($analyzedThrowsFqcns);
         $docCommentNode = $node->getDocComment();
         $originalNodeDescriptions = \HenkPoley\DocBlockDoctor\GlobalCache::getOriginalDescriptionsForKey($nodeKey);
+        $unknownThrows = [];
+        foreach (GlobalCache::getAnnotatedThrowsForKey($nodeKey) as $fqcn) {
+            if (AstUtils::classOrInterfaceExistsNoAutoload($fqcn)) {
+                continue;
+            }
+            $renamed = $this->findRenamedClass($fqcn, $analyzedThrowsFqcns);
+            if ($renamed === null) {
+                $unknownThrows[] = $fqcn;
+                $this->warnings[] = "Warning: cannot find \\{$fqcn}, which {$nodeKey} documents to throw";
+            } elseif (($originalNodeDescriptions[$renamed] ?? '') === '') {
+                $originalNodeDescriptions[$renamed] = $originalNodeDescriptions[$fqcn] ?? '';
+            }
+        }
+        // What the user wrote about it may still be useful, so leave that for them to fix
+        $analyzedThrowsFqcns = array_merge($analyzedThrowsFqcns, $unknownThrows);
+        sort($analyzedThrowsFqcns);
 
         /** @var list<string> $newDocBlockContentLines */
         $newDocBlockContentLines = [];
@@ -248,7 +267,9 @@ class DocBlockUpdater extends NodeVisitorAbstract
                 // This foreach() is not dead code.
                 // tombstone("ERROR: NoValue - src/DocBlockUpdater.php:188:46 - All possible types for this assignment were invalidated - This may be dead code (see https://psalm.dev/179)");
                 $fqcnWithBackslash = '\\' . ltrim($fqcn, '\\');
-                if ($this->traceOrigins) {
+                if (in_array($fqcn, $unknownThrows, true)) {
+                    $description = $originalNodeDescriptions[$fqcn] ?? '';
+                } elseif ($this->traceOrigins) {
                     $originChains = \HenkPoley\DocBlockDoctor\GlobalCache::getThrowOriginsForKey($nodeKey)[$fqcn] ?? [];
                     $cleaned = [];
                     foreach ($originChains as $ch) {
@@ -369,6 +390,30 @@ class DocBlockUpdater extends NodeVisitorAbstract
         }
 
         return null;
+    }
+
+    /**
+     * Find what a class that does not exist (anymore) is called now. That is when exactly
+     * one of the thrown classes has the same name, in another namespace.
+     *
+     * @param list<string> $thrown
+     */
+    private function findRenamedClass(string $fqcn, array $thrown): ?string
+    {
+        $shortName  = self::getShortName($fqcn);
+        $candidates = array_values(array_filter(
+            $thrown,
+            static fn(string $candidate): bool => self::getShortName($candidate) === $shortName
+        ));
+
+        return count($candidates) === 1 ? $candidates[0] : null;
+    }
+
+    private static function getShortName(string $fqcn): string
+    {
+        $parts = explode('\\', $fqcn);
+
+        return end($parts);
     }
 
     private function getNodeSignatureForMessage(Node $node): string

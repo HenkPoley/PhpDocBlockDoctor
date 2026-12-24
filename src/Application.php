@@ -612,6 +612,7 @@ class Application
             $fileOverallModified     = false;
             $maxFilePassIterations   = 3;
             $currentFilePassIteration = 0;
+            $warnings = [];
 
             do {
                 $currentFilePassIteration++;
@@ -694,6 +695,7 @@ class Application
                     $docBlockUpdater->setLineShiftMap($lineShiftMap);
                 }
                 $this->astParser->traverse($currentAST, [$docBlockUpdater]);
+                $warnings = $docBlockUpdater->warnings;
 
                 if ($docBlockUpdater->pendingPatches !== []) {
                     $currentFileContent = $this->fileSystem->getContents($filePath);
@@ -723,6 +725,10 @@ class Application
                     break;
                 }
             } while (true);
+
+            foreach ($opt->quiet ? [] : $warnings as $warning) {
+                echo $warning . "\n";
+            }
 
             if ($fileOverallModified) {
                 if ($verbose && !$opt->quiet) {

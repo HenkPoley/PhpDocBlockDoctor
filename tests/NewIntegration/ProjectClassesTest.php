@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace HenkPoley\DocBlockDoctor\Tests\NewIntegration;
 
+use HenkPoley\DocBlockDoctor\Application;
+
 /**
  * Which classes exist depends on the analyzed project, not on what is installed for this tool.
  */
@@ -59,5 +61,23 @@ final class ProjectClassesTest extends ProjectTestCase
 
         $this->assertSame(['Psr\Cache\CacheException'], $this->throwsOf('src/Code.php', 'run'));
         $this->assertSame([], $this->throwsOf('src/cache/Generated.php', 'run'), 'Generated files are left alone');
+    }
+
+    public function testWarnsOnceAboutAClassThatDoesNotExist(): void
+    {
+        $this->write('src/Code.php', <<<'PHP'
+        <?php
+        class Code {
+            /** @throws \Gone Because of this. */
+            public function run() { throw new \LogicException(); }
+        }
+        PHP);
+
+        ob_start();
+        (new Application())->run(['doc-block-doctor', $this->root]);
+        $output = (string) ob_get_clean();
+
+        $this->assertSame(['Gone', 'LogicException'], $this->throwsOf('src/Code.php', 'run'));
+        $this->assertSame(1, substr_count($output, 'Warning: cannot find \Gone, which Code::run documents to throw'));
     }
 }
