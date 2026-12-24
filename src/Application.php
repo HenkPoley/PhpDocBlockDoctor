@@ -384,6 +384,8 @@ class Application
         }
 
         GlobalCache::clear();
+        $analyzedPath = $this->fileSystem->realPath($opt->rootDir);
+        GlobalCache::setAnalyzedPath($analyzedPath === false ? null : $analyzedPath);
 
         $shallowDir = $this->getShallowDir($opt);
         $bodyPruner = new BodyPruner($nodeFinder);

@@ -923,28 +923,18 @@ class AstUtils
     }
 
     /**
-     * Check if a class or interface exists without triggering autoload.
+     * Check if a class or interface exists in the analyzed project, or in PHP itself,
+     * without triggering autoload.
      */
     public static function classOrInterfaceExistsNoAutoload(string $fqcn): bool
     {
-        if (class_exists($fqcn, false) || interface_exists($fqcn, false)) {
+        if ((class_exists($fqcn, false) || interface_exists($fqcn, false)) && (new \ReflectionClass($fqcn))->isInternal()) {
             return true;
-        }
-        if (\HenkPoley\DocBlockDoctor\GlobalCache::getClassParent($fqcn) !== null) {
-            return true;
-        }
-        $autoloaders = spl_autoload_functions() ?: [];
-        foreach ($autoloaders as $fn) {
-            if (is_array($fn) && $fn[0] instanceof ClassLoader) {
-                $loader = $fn[0];
-                $file   = $loader->findFile($fqcn);
-                if ($file !== false) {
-                    return true;
-                }
-            }
         }
 
-        return false;
+        return GlobalCache::isKnownClass($fqcn)
+            || GlobalCache::getClassParent($fqcn) !== null
+            || self::findClassFile($fqcn) !== null;
     }
 
     /**
@@ -952,21 +942,43 @@ class AstUtils
      */
     public static function classFileIsInVendor(string $fqcn): bool
     {
-        $autoloaders = spl_autoload_functions() ?: [];
-        foreach ($autoloaders as $fn) {
-            if (is_array($fn) && $fn[0] instanceof ClassLoader) {
-                $loader = $fn[0];
-                $file   = $loader->findFile($fqcn);
-                if ($file !== false) {
-                    $normalized = str_replace(['\\', '/'], '/', $file);
-                    if (strpos($normalized, '/vendor/') !== false) {
-                        return true;
-                    }
+        $file = self::findClassFile($fqcn);
+
+        return $file !== null && strpos(str_replace('\\', '/', $file), '/vendor/') !== false;
+    }
+
+    /**
+     * Find a class that was not read, by way of the Composer autoloader of the project.
+     *
+     * When this tool is not installed in the project itself, its autoloader only knows
+     * the dependencies of the tool. These say nothing about the project.
+     */
+    private static function findClassFile(string $fqcn): ?string
+    {
+        $analyzedPath = GlobalCache::getAnalyzedPath();
+        $vendorDirs   = [];
+        foreach (ClassLoader::getRegisteredLoaders() as $vendorDir => $loader) {
+            $vendorDirs[spl_object_id($loader)] = $vendorDir;
+        }
+        foreach (spl_autoload_functions() ?: [] as $function) {
+            $loader = is_array($function) ? $function[0] : null;
+            if (!$loader instanceof ClassLoader) {
+                continue;
+            }
+            $vendorDir = $vendorDirs[spl_object_id($loader)] ?? null;
+            if ($vendorDir !== null && $analyzedPath !== null) {
+                $project = dirname((string) realpath($vendorDir)) . DIRECTORY_SEPARATOR;
+                if (strncmp($analyzedPath . DIRECTORY_SEPARATOR, $project, strlen($project)) !== 0) {
+                    continue;
                 }
+            }
+            $file = $loader->findFile($fqcn);
+            if ($file !== false) {
+                return $file;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**

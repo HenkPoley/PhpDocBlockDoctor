@@ -105,8 +105,20 @@ class GlobalCache
      */
     private static array $facadeAccessors = [];
 
+    /**
+     * @var array<string, true> Every class, interface, trait, and enum that was read; also after clearSyntaxTrees()
+     */
+    private static array $knownClasses = [];
+
+    /**
+     * Real path of the project (or file) that is analyzed, if known.
+     */
+    private static ?string $analyzedPath = null;
+
     public static function clear(): void
     {
+        self::$analyzedPath = null;
+        self::$knownClasses = [];
         self::$astNodeKeys = [];
         self::$classNodes = [];
         self::$classInterfaces = [];
@@ -124,6 +136,16 @@ class GlobalCache
         self::$classParents = [];
         self::$classTraits = [];
         self::$interfaceImplementations = [];
+    }
+
+    public static function setAnalyzedPath(?string $path): void
+    {
+        self::$analyzedPath = $path;
+    }
+
+    public static function getAnalyzedPath(): ?string
+    {
+        return self::$analyzedPath;
     }
 
     /**
@@ -372,6 +394,12 @@ class GlobalCache
     public static function setClassNode(string $class, Node\Stmt\ClassLike $node, string $file): void
     {
         self::$classNodes[$class] = ['node' => $node, 'file' => $file];
+        self::$knownClasses[$class] = true;
+    }
+
+    public static function isKnownClass(string $class): bool
+    {
+        return isset(self::$knownClasses[$class]);
     }
 
     public static function getClassNode(string $class): ?Node\Stmt\ClassLike
