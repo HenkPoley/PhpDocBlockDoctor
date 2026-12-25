@@ -8,3 +8,21 @@
 *.yaml text eol=lf
 *.dist text eol=lf
 *.phar binary
+
+# Leave what is only for development out of the Composer package. Among the test fixtures is
+# invalid PHP on purpose, which would give a warning for everyone who analyzes their vendor/.
+/.aidigestignore export-ignore
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/AGENTS.md export-ignore
+/composer-dependency-analyser.php export-ignore
+/composer.phar export-ignore
+/inspections export-ignore
+/mago.toml export-ignore
+/phpstan.dist.neon export-ignore
+/phpunit.xml export-ignore
+/psalm.xml export-ignore
+/rector.php export-ignore
+/tests export-ignore
+/tools export-ignore
