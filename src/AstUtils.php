@@ -741,6 +741,7 @@ class AstUtils
      * @param Node   $boundaryNode     Typically the enclosing function or method node
      * @param string|null $currentNamespace Namespace of the starting node
      * @param array<string, string> $useMap Use statements in effect for the file
+     * @param array<int, true> $seenCatches Each `catch` that it already went through
      *
      * @throws \LogicException
      */
@@ -749,7 +750,8 @@ class AstUtils
         string  $thrownFqcn,
         Node    $boundaryNode,
         ?string $currentNamespace,
-        array   $useMap
+        array   $useMap,
+        array   $seenCatches = []
     ): bool
     {
         /** @var Node|null $parent */
@@ -775,6 +777,18 @@ class AstUtils
                             if ($this->isRethrown($catchClause)) {
                                 // Passes through as is, though an outer try may still catch it
                                 break 2;
+                            }
+                            if (isset($seenCatches[spl_object_id($catchClause)])) {
+                                return true;
+                            }
+
+                            $seenCatches[spl_object_id($catchClause)] = true;
+                            /** @var list<Node\Expr\Throw_> $thrownBy */
+                            $thrownBy = $catchClause->getAttribute(CaughtExceptions::THROWN_BY, []);
+                            foreach ($thrownBy as $throw) {
+                                if (!$this->isExceptionCaught($throw, $thrownFqcn, $boundaryNode, $currentNamespace, $useMap, $seenCatches)) {
+                                    return false;
+                                }
                             }
 
                             return true;

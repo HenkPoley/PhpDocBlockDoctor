@@ -20,6 +20,8 @@ class ThrowsGatherer extends NodeVisitorAbstract
 
     private \HenkPoley\DocBlockDoctor\AstUtils $astUtils;
 
+    private CaughtExceptions $caughtExceptions;
+
     private string $filePath;
 
     private bool $ignoreAnnotatedThrows;
@@ -38,6 +40,7 @@ class ThrowsGatherer extends NodeVisitorAbstract
     {
         $this->nodeFinder = $nodeFinder;
         $this->astUtils = $astUtils;
+        $this->caughtExceptions = new CaughtExceptions($nodeFinder);
         $this->filePath = $filePath;
         $this->ignoreAnnotatedThrows = $ignoreAnnotatedThrows;
     }
@@ -285,11 +288,20 @@ class ThrowsGatherer extends NodeVisitorAbstract
             return [];
         }
         $throwNodes = $this->nodeFinder->findInstanceOf($funcOrMethodNode->stmts, Node\Expr\Throw_::class);
+        $rethrown   = $this->linkCatches($throwNodes, $funcOrMethodNode);
         foreach ($throwNodes as $throwExpr) {
             // Skip throws that are unreachable due to a prior throw/return
             // statement in the current statement list.
             if ($this->astUtils->isNodeAfterExecutionEndingStmt($throwExpr, $funcOrMethodNode)) {
                 continue;
+            }
+            foreach ($rethrown[spl_object_id($throwExpr)] ?? [] as $catch) {
+                foreach ($catch->types as $typeNode) {
+                    $thrownFqcn = $this->astUtils->resolveNameNodeToFqcn($typeNode, $this->currentNamespace, $this->useMap, false);
+                    if (!$this->astUtils->isExceptionCaught($throwExpr, $thrownFqcn, $funcOrMethodNode, $this->currentNamespace, $this->useMap)) {
+                        $this->recordThrow($funcKey, $thrownFqcn, $throwExpr, $fqcns);
+                    }
+                }
             }
             if ($throwExpr->expr instanceof Node\Expr\New_) {
                 $newExpr = $throwExpr->expr;
@@ -377,6 +389,94 @@ class ThrowsGatherer extends NodeVisitorAbstract
 
         // Not all files are read yet, so whether these classes exist gets checked by Application
         return array_values(array_unique($fqcns));
+    }
+
+    /**
+     * Find which `throw`s are of an exception that was caught elsewhere, and note that at the `catch`.
+     *
+     * @param Node\Expr\Throw_[] $throws
+     * @return array<int, list<Node\Stmt\Catch_>> By the object id of the `throw`
+     *
+     * @throws \LogicException
+     */
+    private function linkCatches(array $throws, Node $func): array
+    {
+        $links = [];
+        foreach ($throws as $throw) {
+            if ($this->astUtils->isNodeAfterExecutionEndingStmt($throw, $func)) {
+                continue;
+            }
+            foreach ($this->caughtExceptions->findCatches($throw) as $catch) {
+                if ($this->isSelected($throw, $catch)) {
+                    continue;
+                }
+                $isDirect = $throw->expr instanceof Node\Expr\Variable && $catch->var instanceof Node\Expr\Variable && $throw->expr->name === $catch->var->name
+                    && $this->nodeFinder->findFirst($catch->stmts, static fn(Node $node): bool => $node === $throw) !== null;
+                if ($isDirect) {
+                    // A plain `throw $e`, see AstUtils::isRethrown()
+                    continue;
+                }
+                $links[spl_object_id($throw)][] = $catch;
+                /** @var list<Node\Expr\Throw_> $thrownBy */
+                $thrownBy   = $catch->getAttribute(CaughtExceptions::THROWN_BY, []);
+                $thrownBy[] = $throw;
+                $catch->setAttribute(CaughtExceptions::THROWN_BY, $thrownBy);
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * Whether it is only thrown if it is an instance of some other class than was caught.
+     */
+    private function isSelected(Node\Expr\Throw_ $throw, Node\Stmt\Catch_ $catch): bool
+    {
+        if (!$throw->expr instanceof Node\Expr\Variable) {
+            return false;
+        }
+        $name   = $throw->expr->name;
+        $caught = ['Throwable'];
+        foreach ($catch->types as $type) {
+            $caught[] = $this->astUtils->resolveNameNodeToFqcn($type, $this->currentNamespace, $this->useMap, false);
+        }
+
+        $node = $throw;
+        /** @var mixed $parent */
+        $parent = $node->getAttribute('parent');
+        while ($parent instanceof Node && !$parent instanceof Node\FunctionLike) {
+            if (($parent instanceof Node\Stmt\If_ || $parent instanceof Node\Stmt\ElseIf_) && in_array($node, $parent->stmts, true)) {
+                if ($this->isOtherType($parent->cond, $name, $caught)) {
+                    return true;
+                }
+            }
+            $node = $parent;
+            /** @var mixed $parent */
+            $parent = $node->getAttribute('parent');
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a condition only holds when the variable is an instance of something else.
+     *
+     * @param string|Node\Expr $name
+     * @param list<string> $caught
+     */
+    private function isOtherType(Node\Expr $condition, $name, array $caught): bool
+    {
+        if ($condition instanceof Node\Expr\BinaryOp\BooleanAnd) {
+            return $this->isOtherType($condition->left, $name, $caught) || $this->isOtherType($condition->right, $name, $caught);
+        }
+        if ($condition instanceof Node\Expr\BinaryOp\BooleanOr) {
+            return $this->isOtherType($condition->left, $name, $caught) && $this->isOtherType($condition->right, $name, $caught);
+        }
+
+        return $condition instanceof Node\Expr\Instanceof_
+            && $condition->expr instanceof Node\Expr\Variable && $condition->expr->name === $name
+            && $condition->class instanceof Node\Name
+            && !in_array($this->astUtils->resolveNameNodeToFqcn($condition->class, $this->currentNamespace, $this->useMap, false), $caught, true);
     }
 
     /**

@@ -81,10 +81,11 @@ final class VariableUsage
     /**
      * The assignments that may have determined the value of a variable.
      *
-     * @param list<Expr\Assign> $assigns
-     * @return array{0: list<Expr\Assign>, 1: bool} And whether these certainly replaced the initial value
+     * @template T of Node
+     * @param list<T> $assigns
+     * @return array{0: list<T>, 1: bool} And whether these certainly replaced the initial value
      */
-    public function getReachingAssigns(array $assigns, Expr\Variable $variable, Node\FunctionLike $func): array
+    public static function getReachingAssigns(array $assigns, Expr\Variable $variable, Node\FunctionLike $func): array
     {
         $position = $variable->getStartFilePos();
         if ($position < 0) {

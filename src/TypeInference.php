@@ -324,7 +324,7 @@ final class TypeInference
         if ($assigns === [] || isset($variables['writes'][$name])) {
             $types[] = $this->getType($scope, $variable, $facts);
         } else {
-            [$assigns, $isReplaced] = $this->variableUsage->getReachingAssigns($assigns, $variable, $scope->func);
+            [$assigns, $isReplaced] = VariableUsage::getReachingAssigns($assigns, $variable, $scope->func);
             if (!$isReplaced) {
                 $types[] = $facts[$name] ?? null;
             }
@@ -631,7 +631,7 @@ final class TypeInference
                 : $known;
         }
 
-        [$assigns, $isReplaced] = $this->variableUsage->getReachingAssigns($assigns, $variable, $scope->func);
+        [$assigns, $isReplaced] = VariableUsage::getReachingAssigns($assigns, $variable, $scope->func);
 
         $types = [];
         if (!$isReplaced) {
